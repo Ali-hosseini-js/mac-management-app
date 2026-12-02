@@ -9,6 +9,7 @@ import { useStore } from "./store";
 import { Button, Drawer, ReasonDialog } from "./ui";
 import { FieldInput } from "./inputs";
 import { MeetingItemsEditor } from "./extras";
+import { formLayout } from "@/lib/formLayout";
 
 /** فیلدهای فرم کوتاه «ثبت سریع» (فیلدهای اجباری همیشه نمایش داده می‌شوند) */
 export const QUICK_FIELDS: Partial<Record<CollectionKey, string[]>> = {
@@ -118,18 +119,13 @@ export function RecordForm() {
   const shown = full ? fields : fields.filter((f) => f.required || quickKeys.includes(f.key));
   const hiddenCount = fields.length - shown.length;
   const withItems = form.collection === "meetings" && !existing;
-  const sections: { name: string; fields: FieldDef[] }[] = [];
-  for (const f of shown) {
-    if (!full) {
-      if (!sections.length) sections.push({ name: "", fields: [] });
-      sections[0].fields.push(f);
-      continue;
-    }
-    const name = f.section || "";
-    let s = sections.find((x) => x.name === name);
-    if (!s) sections.push((s = { name, fields: [] }));
-    s.fields.push(f);
-  }
+  // فرم کامل: فیلدهای اصلی باز، بقیه در بخش‌های بسته؛ فرم کوتاه: همه فیلدهای نمایش‌داده در یک بخش
+  const layout = full ? formLayout(shown) : { main: shown, groups: [] };
+  const sections: { name: string; fields: FieldDef[]; collapsed?: boolean }[] = [
+    { name: "", fields: layout.main },
+    ...layout.groups.map((g) => ({ ...g, collapsed: true })),
+  ];
+  const filledIn = (fs: FieldDef[]) => fs.filter((f) => vals[f.key] !== undefined && vals[f.key] !== null && vals[f.key] !== "" && !(Array.isArray(vals[f.key]) && !vals[f.key].length) && vals[f.key] !== false).length;
 
   const missing = fields.filter((f) => f.required && (vals[f.key] === undefined || vals[f.key] === null || vals[f.key] === ""));
   const needProject = ent.project && !projectId;
@@ -311,12 +307,27 @@ export function RecordForm() {
               «منتظر چه کسی» از کارهای طرف مشتری و خروجی‌های منتظر پذیرش خوانده می‌شود.
             </p>
           )}
-          {sections.map((s) => (
-            <fieldset key={s.name || "main"} className="form-section">
-              {s.name && <legend>{s.name}</legend>}
-              <div className="grid-form">{s.fields.map(fieldEl)}</div>
-            </fieldset>
-          ))}
+          {sections.map((s) =>
+            s.collapsed ? (
+              <details key={s.name} className="form-group">
+                <summary>
+                  {s.name}
+                  <span className="muted small">
+                    {" "}
+                    · {faDigits(s.fields.length)} فیلد
+                    {filledIn(s.fields) ? ` · ${faDigits(filledIn(s.fields))} مقدار ثبت‌شده` : ""}
+                  </span>
+                </summary>
+                <div className="grid-form">{s.fields.map(fieldEl)}</div>
+              </details>
+            ) : (
+              s.fields.length > 0 && (
+                <fieldset key="main" className="form-section">
+                  <div className="grid-form">{s.fields.map(fieldEl)}</div>
+                </fieldset>
+              )
+            ),
+          )}
           {hiddenCount > 0 && (
             <div className="more-fields">
               <Button size="sm" variant="ghost" onClick={() => setFull(true)}>

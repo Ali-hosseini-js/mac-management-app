@@ -14,42 +14,37 @@ import { FinanceSummaryCards } from "@/components/FinanceSummary";
 import { History } from "@/components/extras";
 import { RecLink } from "@/components/display";
 import { PersonInput } from "@/components/inputs";
-import { NextActionText, NextOutputText, WaitingOnText } from "@/components/ProjectFacts";
-import { DISCOVERY_STEPS, HEALTH_DIMS, STAGES, STEP_STATUS, stageLabel } from "@/lib/schema";
-import { financeSummary, lastActivity, lastValidDecision, overallHealth, progress, stageIndex } from "@/lib/calc";
-import { faDigits, fmtDateTime, fmtMoneyMulti } from "@/lib/format";
+import { NextActionText } from "@/components/ProjectFacts";
+import { HealthPanel, ProjectBrief } from "@/components/ProjectBrief";
+import { DISCOVERY_STEPS, STAGES, STEP_STATUS, stageLabel } from "@/lib/schema";
+import { lastActivity, overallHealth, progress, stageIndex } from "@/lib/calc";
+import { faDigits, fmtDateTime } from "@/lib/format";
 import type { Rec } from "@/lib/types";
 
-type TabKey =
-  | "summary"
-  | "discovery"
-  | "requirements"
-  | "fit"
-  | "demo"
-  | "roadmap"
-  | "meetings"
-  | "tests"
-  | "contract"
-  | "finance"
-  | "docs"
-  | "support"
-  | "history";
+// مرحله ۵: سیزده زبانه به شش؛ همه ۲۵ نوع رکورد از همین صفحه در دسترس می‌مانند
+type TabKey = "summary" | "work" | "design" | "meetings" | "money" | "docs";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "summary", label: "خلاصه" },
-  { key: "discovery", label: "شناخت و مسائل" },
-  { key: "requirements", label: "نیازمندی‌ها" },
-  { key: "fit", label: "تطبیق با هسته" },
-  { key: "demo", label: "دمو" },
-  { key: "roadmap", label: "رودمپ و کارها" },
+  { key: "work", label: "کار و خروجی" },
+  { key: "design", label: "شناخت و طراحی" },
   { key: "meetings", label: "جلسات و تصمیم‌ها" },
-  { key: "tests", label: "داده و آزمون" },
-  { key: "contract", label: "قرارداد و تغییرات" },
-  { key: "finance", label: "مالی" },
-  { key: "docs", label: "اسناد" },
-  { key: "support", label: "پشتیبانی" },
-  { key: "history", label: "تاریخچه" },
+  { key: "money", label: "قرارداد و مالی" },
+  { key: "docs", label: "اسناد، پشتیبانی و تاریخچه" },
 ];
+/** زبانه‌های قدیمی ذخیره‌شده در مرورگر */
+const OLD_TABS: Record<string, TabKey> = {
+  discovery: "design",
+  requirements: "design",
+  fit: "design",
+  demo: "design",
+  tests: "design",
+  roadmap: "work",
+  contract: "money",
+  finance: "money",
+  support: "docs",
+  history: "docs",
+};
 
 export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
@@ -59,8 +54,8 @@ export default function ProjectPage() {
   const [stageDlg, setStageDlg] = useState(false);
   useEffect(() => {
     try {
-      const t = sessionStorage.getItem(`ptab.${pid}`) as TabKey | null;
-      if (t) setTab(t);
+      const t = sessionStorage.getItem(`ptab.${pid}`);
+      if (t) setTab(OLD_TABS[t] || (TABS.some((x) => x.key === t) ? (t as TabKey) : "summary"));
     } catch {
       /* */
     }
@@ -146,19 +141,7 @@ export default function ProjectPage() {
       />
 
       {tab === "summary" && <Summary p={p} />}
-      {tab === "discovery" && (
-        <div className="stack">
-          <DiscoverySteps p={p} />
-          <Card title="کارت‌های مسئله">
-            <p className="muted small">سه مسئله اصلی چیست؟ کدام تصمیم باید بهتر شود؟ اکنون چگونه گرفته می‌شود؟ چه هزینه یا تأخیری دارد؟ نشانه موفقیت چیست؟ چه عددی محل اختلاف است؟ چه چیزی فعلاً خارج از دامنه بماند؟</p>
-            <EntityList collection="problems" projectId={p.id} compact />
-          </Card>
-        </div>
-      )}
-      {tab === "requirements" && <EntityList collection="requirements" projectId={p.id} />}
-      {tab === "fit" && <EntityList collection="fitgaps" projectId={p.id} />}
-      {tab === "demo" && <EntityList collection="demos" projectId={p.id} />}
-      {tab === "roadmap" && (
+      {tab === "work" && (
         <div className="stack">
           <Card title="خروجی‌ها (مبنای سنجش پیشرفت)">
             <EntityList collection="deliverables" projectId={p.id} compact />
@@ -166,20 +149,36 @@ export default function ProjectPage() {
           <Card title="کارها">
             <TaskViews projectId={p.id} />
           </Card>
+          <Card title="ریسک‌ها و موانع">
+            <EntityList collection="risks" projectId={p.id} compact />
+          </Card>
         </div>
       )}
-      {tab === "meetings" && <TabbedLists id="p-meet" collections={["meetings", "decisions", "approvals"]} projectId={p.id} />}
-      {tab === "tests" && <EntityList collection="tests" projectId={p.id} />}
-      {tab === "contract" && <TabbedLists id="p-contract" collections={["contracts", "changes", "risks"]} projectId={p.id} />}
-      {tab === "finance" && (
+      {tab === "design" && (
+        <div className="stack">
+          <DiscoverySteps p={p} />
+          <TabbedLists
+            id="p-design"
+            collections={["problems", "requirements", "fitgaps", "demos", "tests"]}
+            projectId={p.id}
+            before={{
+              problems: (
+                <p className="muted small">
+                  سه مسئله اصلی چیست؟ کدام تصمیم باید بهتر شود؟ اکنون چگونه گرفته می‌شود؟ چه هزینه یا تأخیری دارد؟ نشانه موفقیت چیست؟ چه عددی محل اختلاف است؟ چه چیزی فعلاً خارج از دامنه بماند؟
+                </p>
+              ),
+            }}
+          />
+        </div>
+      )}
+      {tab === "meetings" && <TabbedLists id="p-meet" collections={["meetings", "decisions", "approvals", "changes"]} projectId={p.id} />}
+      {tab === "money" && (
         <div className="stack">
           <FinanceSummaryCards filter={(r) => r.projectId === p.id} />
-          <TabbedLists id="p-fin" collections={["billing", "invoices", "receipts", "budgets", "commitments", "expenses", "payments"]} projectId={p.id} />
+          <TabbedLists id="p-fin" collections={["contracts", "billing", "invoices", "receipts", "budgets", "commitments", "expenses", "payments", "renewals"]} projectId={p.id} />
         </div>
       )}
-      {tab === "docs" && <DocumentsPanel projectId={p.id} />}
-      {tab === "support" && <TabbedLists id="p-sup" collections={["tickets", "renewals"]} projectId={p.id} />}
-      {tab === "history" && <ProjectHistory p={p} />}
+      {tab === "docs" && <DocsTab p={p} />}
 
       {stageDlg && <StageDialog p={p} onClose={() => setStageDlg(false)} />}
     </>
@@ -187,70 +186,21 @@ export default function ProjectPage() {
 }
 
 function Summary({ p }: { p: Rec }) {
-  const { db, recs, settings } = useStore();
+  const { db, recs, openForm } = useStore();
   if (!db) return null;
   const pr = progress(db, p);
-  const dec = lastValidDecision(db, p.id);
-  const fin = financeSummary(db, (r) => r.projectId === p.id && !r.archived);
-  const u = settings?.irrUnit || "toman";
   const topProblems = recs("problems").filter((x) => x.projectId === p.id && x.priority === "بالا");
-  const accepted = recs("deliverables").filter((d) => d.projectId === p.id && d.acceptance === "پذیرفته‌شده توسط مشتری");
-  const Q = ({ q, children }: { q: string; children: React.ReactNode }) => (
-    <div className="q">
-      <h4>{q}</h4>
-      <div>{children}</div>
-    </div>
-  );
-  const unset = <span className="unset">پاسخ ثبت نشده</span>;
+  // پاسخ‌های متنی هشت سؤال از این مرحله یادداشت اختیاری‌اند؛ وضعیت از «وضعیت امروز» خوانده می‌شود
+  const notes = [
+    { key: "why", label: "چرا وارد شده‌ایم" },
+    { key: "priorityNote", label: "اولویت" },
+    { key: "approvedSoFar", label: "آنچه تأیید شده" },
+    { key: "whereNow", label: "اکنون کجاییم" },
+  ].filter((n) => p[n.key]);
   return (
     <div className="stack">
-      <div className="qa">
-        <Q q="۱. چرا وارد شده‌ایم؟">{p.why ? <span className="pre">{p.why}</span> : unset}</Q>
-        <Q q="۲. اولویت چیست؟">
-          {p.priorityNote ? <span className="pre">{p.priorityNote}</span> : unset}
-          {topProblems.length > 0 && (
-            <div className="small muted">
-              مسئله‌های با اولویت بالا:{" "}
-              {topProblems.map((x) => (
-                <RecLink key={x.id} collection="problems" id={x.id} short />
-              ))}
-            </div>
-          )}
-        </Q>
-        <Q q="۳. چه چیزی تأیید شده؟">
-          {p.approvedSoFar ? <span className="pre">{p.approvedSoFar}</span> : unset}
-          <div className="small muted">خروجی پذیرفته‌شده توسط مشتری: {faDigits(accepted.length)}</div>
-        </Q>
-        <Q q="۴. اکنون کجاییم؟">
-          <div>مرحله: {stageLabel(p.stage)}</div>
-          {p.whereNow && <span className="pre">{p.whereNow}</span>}
-        </Q>
-        <Q q="۵. خروجی بعد چیست؟">
-          <NextOutputText p={p} />
-        </Q>
-        <Q q="۶. منتظر چه کسی هستیم؟">
-          <WaitingOnText p={p} />
-        </Q>
-        <Q q="۷. وضعیت پول و تعهد چیست؟">
-          <div className="small">
-            توافق: {fmtMoneyMulti(fin.agreed, u)} · دریافت: {fmtMoneyMulti(fin.received, u)}
-            <br />
-            مانده مطالبات: {fmtMoneyMulti(fin.receivable, u)} · معوق: {fmtMoneyMulti(fin.overdue, u)}
-            <br />
-            هزینه: {fmtMoneyMulti(fin.expenses, u)} · تعهد باز: {fmtMoneyMulti(fin.openCommitments, u)}
-          </div>
-        </Q>
-        <Q q="۸. آخرین تصمیم معتبر کدام است؟">
-          {dec ? (
-            <>
-              <RecLink collection="decisions" id={dec.id} />
-              <div className="small pre">{dec.decision}</div>
-            </>
-          ) : (
-            <span className="unset">تصمیم مصوبی ثبت نشده</span>
-          )}
-        </Q>
-      </div>
+      <ProjectBrief p={p} />
+      <HealthPanel p={p} />
 
       <div className="grid grid-2">
         <Card title="سنجش پیشرفت">
@@ -269,15 +219,34 @@ function Summary({ p }: { p: Rec }) {
             </p>
           )}
         </Card>
-        <Card title="سلامت به تفکیک">
-          <div className="row gap wrap">
-            {HEALTH_DIMS.map((d) => (
-              <span key={d.key} className="small">
-                {d.label}: <Badge value={p[d.key] || "نامعلوم"} />
+        <Card
+          title="یادداشت‌ها (اختیاری)"
+          action={
+            <Button size="sm" variant="ghost" onClick={() => openForm({ collection: "projects", id: p.id })} disabled={p.archived}>
+              ویرایش
+            </Button>
+          }
+        >
+          {notes.length === 0 ? (
+            <p className="small muted">یادداشتی ثبت نشده. وضعیت پروژه بدون یادداشت هم از «وضعیت امروز» خوانده می‌شود.</p>
+          ) : (
+            notes.map((n) => (
+              <div key={n.key} className="note-item">
+                <h4>{n.label}</h4>
+                <p className="small pre">{p[n.key]}</p>
+              </div>
+            ))
+          )}
+          {topProblems.length > 0 && (
+            <div className="small muted">
+              مسئله‌های با اولویت بالا:{" "}
+              <span className="ref-list">
+                {topProblems.map((x) => (
+                  <RecLink key={x.id} collection="problems" id={x.id} short />
+                ))}
               </span>
-            ))}
-          </div>
-          {p.healthReason ? <p className="small pre">{p.healthReason}</p> : <p className="small muted">دلیل وضعیت سلامت ثبت نشده.</p>}
+            </div>
+          )}
         </Card>
       </div>
       <Card title="سابقه عبور از مراحل">
@@ -479,6 +448,27 @@ function StageDialog({ p, onClose }: { p: Rec; onClose: () => void }) {
         </div>
       )}
     </Modal>
+  );
+}
+
+function DocsTab({ p }: { p: Rec }) {
+  const { recs } = useStore();
+  const [sub, setSub] = useState<"docs" | "support" | "history">("docs");
+  return (
+    <>
+      <Tabs
+        tabs={[
+          { key: "docs" as const, label: "اسناد", count: recs("documents").filter((d) => d.projectId === p.id).length },
+          { key: "support" as const, label: "تیکت‌های پشتیبانی", count: recs("tickets").filter((t) => t.projectId === p.id).length },
+          { key: "history" as const, label: "تاریخچه" },
+        ]}
+        value={sub}
+        onChange={setSub}
+      />
+      {sub === "docs" && <DocumentsPanel projectId={p.id} />}
+      {sub === "support" && <EntityList collection="tickets" projectId={p.id} />}
+      {sub === "history" && <ProjectHistory p={p} />}
+    </>
   );
 }
 

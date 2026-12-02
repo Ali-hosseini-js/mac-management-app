@@ -47,3 +47,6 @@ next-env.d.ts
 /.scratch-data
 /build
 /dist
+
+# Claude Code local settings
+.claude/settings.local.json

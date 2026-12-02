@@ -6,7 +6,7 @@ import { Check, X, RotateCcw, FileText } from "lucide-react";
 import { useStore } from "./store";
 import { Button, Modal } from "./ui";
 import { JalaliDateInput, PersonInput, recTitle } from "./inputs";
-import { ApproveChangeDialog } from "./Workflows";
+import { ApproveChangeDialog, ResolveBlockerDialog } from "./Workflows";
 import { todayIso } from "@/lib/jalali";
 import type { CollectionKey } from "@/lib/schema";
 import type { Rec } from "@/lib/types";
@@ -39,6 +39,21 @@ const CHOICES: Partial<Record<CollectionKey, Choice[]>> = {
 };
 
 const ICON = { ok: Check, default: RotateCcw, danger: X };
+
+/** رفع مانع از اتاق فرمان */
+export function ResolveBlockerButton({ rec }: { rec: Rec }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="decide-btns">
+        <Button size="sm" className="btn-ok" onClick={() => setOpen(true)}>
+          <Check size={13} /> رفع مانع
+        </Button>
+      </div>
+      {open && <ResolveBlockerDialog blocker={rec} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
 
 export function DecideButtons({ collection, rec }: { collection: CollectionKey; rec: Rec }) {
   const { openForm } = useStore();

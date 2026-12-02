@@ -6,13 +6,11 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
-  Building2,
   FolderKanban,
   ListChecks,
   Users,
   Wallet,
   FileStack,
-  LifeBuoy,
   BarChart3,
   Settings,
   Search,
@@ -25,6 +23,7 @@ import {
   WifiOff,
   Upload,
   Menu,
+  UserCheck,
 } from "lucide-react";
 import { useStore } from "./store";
 import { RecordView } from "./RecordView";
@@ -36,17 +35,19 @@ import { fmtDateTime, faDigits } from "@/lib/format";
 import { todayIso } from "@/lib/jalali";
 import { recTitle } from "./inputs";
 
+// مرحله ۵: هفت مقصد اصلی؛ گزارش و تنظیمات در گروه پایین. مسیرهای قدیمی (/clients، /support) همچنان باز می‌شوند.
 export const NAV = [
   { href: "/", label: "اتاق فرمان من", icon: LayoutDashboard },
-  { href: "/clients", label: "مجموعه‌ها و فرصت‌ها", icon: Building2 },
-  { href: "/projects", label: "پروژه‌ها", icon: FolderKanban },
-  { href: "/tasks", label: "کارها و پیگیری‌ها", icon: ListChecks },
-  { href: "/meetings", label: "جلسات، تصمیم‌ها و تأییدها", icon: Users },
-  { href: "/finance", label: "امور مالی پروژه‌ها", icon: Wallet },
-  { href: "/documents", label: "اسناد و دانش اجرایی", icon: FileStack },
-  { href: "/support", label: "پشتیبانی و تمدیدها", icon: LifeBuoy },
+  { href: "/my", label: "کارهای من", icon: UserCheck },
+  { href: "/projects", label: "پروژه‌ها و فرصت‌ها", icon: FolderKanban, also: ["/clients"] },
+  { href: "/tasks", label: "کارها و موانع", icon: ListChecks },
+  { href: "/meetings", label: "جلسات و تصمیم‌ها", icon: Users },
+  { href: "/finance", label: "مالی و تمدیدها", icon: Wallet },
+  { href: "/documents", label: "اسناد", icon: FileStack },
+];
+export const NAV_FOOT = [
   { href: "/reports", label: "گزارش‌ها", icon: BarChart3 },
-  { href: "/settings", label: "تنظیمات، کاربران و سوابق", icon: Settings },
+  { href: "/settings", label: "تنظیمات و سوابق", icon: Settings },
 ];
 
 const QUICK: CollectionKey[] = ["tasks", "meetings", "problems", "decisions", "approvals", "risks", "expenses", "clients", "projects", "tickets"];
@@ -119,11 +120,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <nav aria-label="منوی اصلی">
           {NAV.map((n) => {
-            const active = n.href === "/" ? path === "/" : path.startsWith(n.href);
+            const active = n.href === "/" ? path === "/" : path.startsWith(n.href) || !!n.also?.some((a) => path.startsWith(a));
             const Icon = n.icon;
             return (
               <Link key={n.href} href={n.href} className={`nav-item ${active ? "active" : ""}`} aria-current={active ? "page" : undefined}>
                 <Icon size={18} />
+                <span>{n.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+        <nav className="nav-foot" aria-label="گزارش و تنظیمات">
+          {NAV_FOOT.map((n) => {
+            const active = path.startsWith(n.href);
+            const Icon = n.icon;
+            return (
+              <Link key={n.href} href={n.href} className={`nav-item small ${active ? "active" : ""}`} aria-current={active ? "page" : undefined}>
+                <Icon size={16} />
                 <span>{n.label}</span>
               </Link>
             );
@@ -330,6 +343,7 @@ function Notifications() {
   if (!a) return null;
   const items = [
     ...a.overdue.map((x) => ({ ...x, kind: "کار عقب‌افتاده" })),
+    ...a.blockers.map((x) => ({ ...x, kind: "مانع باز" })),
     ...a.receivables.map((x) => ({ ...x, kind: "مطالبه سررسیدگذشته" })),
     ...a.decisions.map((x) => ({ ...x, kind: "نیازمند تصمیم" })),
     ...a.today.map((x) => ({ ...x, kind: "موعد امروز" })),
@@ -356,7 +370,7 @@ function Notifications() {
                   else openRecord(x.collection as CollectionKey, x.rec.id);
                 }}
               >
-                <Badge value={x.kind} tone={x.kind.includes("عقب") || x.kind.includes("سررسید") ? "bad" : "warn"} />
+                <Badge value={x.kind} tone={x.kind.includes("عقب") || x.kind.includes("سررسید") || x.kind.includes("مانع") ? "bad" : "warn"} />
                 <span className="grow">{recTitle(x.collection as CollectionKey, x.rec)}</span>
                 <span className="mono small">{x.rec.id}</span>
               </button>

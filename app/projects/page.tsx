@@ -1,9 +1,9 @@
 "use client";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { LayoutGrid, List } from "lucide-react";
 import { useStore } from "@/components/store";
-import { Badge, Button, Empty, PageHead } from "@/components/ui";
+import { Badge, Button, Empty, PageHead, Tabs } from "@/components/ui";
 import { EntityList } from "@/components/EntityList";
 import { overallHealth, progress, lastActivity } from "@/lib/calc";
 import { stageLabel } from "@/lib/schema";
@@ -14,12 +14,42 @@ import { NextActionText } from "@/components/ProjectFacts";
 export default function ProjectsPage() {
   const { recs, db, openForm } = useStore();
   const [view, setView] = useState<"cards" | "table">("cards");
+  // مرحله ۵: مجموعه‌ها و فرصت‌ها زبانه دوم همین صفحه است
+  const [tab, setTab] = useState<"projects" | "clients">("projects");
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("tab") === "clients") setTab("clients");
+  }, []);
   if (!db) return null;
+  const switchTab = (k: "projects" | "clients") => {
+    setTab(k);
+    history.replaceState(null, "", k === "clients" ? "/projects?tab=clients" : "/projects");
+  };
+  const tabs = (
+    <Tabs
+      tabs={[
+        { key: "projects" as const, label: "پروژه‌ها", count: recs("projects").length },
+        { key: "clients" as const, label: "مجموعه‌ها و فرصت‌ها", count: recs("clients").filter((c) => !c.projectId).length },
+      ]}
+      value={tab}
+      onChange={switchTab}
+    />
+  );
+  if (tab === "clients")
+    return (
+      <>
+        <PageHead
+          title="پروژه‌ها و فرصت‌ها"
+          desc="هر مجموعه پرونده مستقل و شناسه ثابت دارد. از فروش فهرست امکانات شروع نمی‌کنیم؛ اول تصمیم‌ها و مسائل واقعی مجموعه را می‌شناسیم. کارت را باز کنید و «تبدیل به پروژه» را بزنید."
+        />
+        {tabs}
+        <EntityList collection="clients" />
+      </>
+    );
   const projects = recs("projects").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return (
     <>
       <PageHead
-        title="پروژه‌ها"
+        title="پروژه‌ها و فرصت‌ها"
         desc="مرحله، وضعیت همکاری و سلامت جدا از هم‌اند. «منتظر مشتری» وضعیت است، نه مرحله."
         actions={
           <>
@@ -35,6 +65,7 @@ export default function ProjectsPage() {
           </>
         }
       />
+      {tabs}
       {view === "table" ? (
         <EntityList collection="projects" hideNew />
       ) : projects.length === 0 ? (

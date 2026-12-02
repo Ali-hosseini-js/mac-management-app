@@ -11,21 +11,23 @@ import { ENTITIES, type CollectionKey } from "@/lib/schema";
 import { recTitle, usePeople } from "@/components/inputs";
 import { DueText, RecLink } from "@/components/display";
 import { invoiceBalance } from "@/lib/calc";
-import { DecideButtons } from "@/components/Decide";
+import { DecideButtons, ResolveBlockerButton } from "@/components/Decide";
+import { ManagerOverview } from "@/components/ManagerOverview";
 
-type CardKey = "decisions" | "overdue" | "today" | "waitingCustomer" | "attention" | "receivables" | "upcoming" | "ready" | "incomplete";
+// مرحله ۴: ده کارت به هفت؛ سلامت پروژه‌ها در جدول «پروژه‌های فعال» بالای صفحه است
+type CardKey = "decisions" | "overdue" | "blockers" | "waitingCustomer" | "money" | "ready" | "incomplete";
 
 const CARDS: { key: CardKey; label: string; tone?: "bad" | "warn"; desc: string }[] = [
   { key: "decisions", label: "نیازمند تصمیم من", tone: "warn", desc: "درخواست‌های تأیید، تغییرهای در انتظار، تصمیم‌های پیشنهادی و مطالبه‌های آماده بررسی" },
-  { key: "overdue", label: "اقدام‌های عقب‌افتاده", tone: "bad", desc: "کارهای باز با موعد گذشته، با مسئول و علت تأخیر" },
-  { key: "today", label: "اقدام‌های امروز", desc: "کارهای باز با موعد امروز" },
+  { key: "overdue", label: "عقب‌افتاده و امروز", tone: "bad", desc: "کارهای باز با موعد گذشته (با مسئول و علت تأخیر) و کارهای موعد امروز" },
+  { key: "blockers", label: "مانع‌های باز", tone: "bad", desc: "مانع‌هایی که کار را متوقف کرده‌اند، با مالک، مدت و کارهای متوقف" },
   { key: "waitingCustomer", label: "منتظر مشتری", tone: "warn", desc: "پاسخ، نمونه داده، مجوز یا پذیرش" },
-  { key: "attention", label: "پروژه‌های نیازمند توجه", tone: "warn", desc: "سلامت غیر از «خوب»، با دلیل" },
-  { key: "receivables", label: "مطالبات سررسیدگذشته", tone: "bad", desc: "صورتحساب‌های صادرشده با مانده و سررسید گذشته" },
-  { key: "upcoming", label: "تعهدات نزدیک (۱۴ روز)", desc: "تعهد هزینه، تمدید، قسط و سررسید نزدیک" },
+  { key: "money", label: "پول: معوق و نزدیک", tone: "bad", desc: "صورتحساب‌های سررسیدگذشته، و تعهد، تمدید، قسط و سررسید ۱۴ روز آینده" },
   { key: "ready", label: "خروجی‌های آماده بررسی", desc: "انجام‌شده توسط تیم و هنوز پذیرفته‌نشده" },
   { key: "incomplete", label: "اطلاعات ناقص یا قدیمی", desc: "مواردی که مانع قضاوت درباره سلامت پروژه‌اند" },
 ];
+/** کارت‌های قدیمی که ادغام شده‌اند (برای انتخاب ذخیره‌شده در مرورگر) */
+const MERGED: Record<string, CardKey> = { today: "overdue", receivables: "money", upcoming: "money", attention: "decisions" };
 
 function load(key: string, def: string) {
   try {
@@ -52,7 +54,8 @@ export default function Dashboard() {
   useEffect(() => {
     setProjectId(load("dash.project", ""));
     setOwner(load("dash.owner", ""));
-    setSel(load("dash.card", "decisions") as CardKey);
+    const saved = load("dash.card", "decisions");
+    setSel((MERGED[saved] || (CARDS.some((c) => c.key === saved) ? saved : "decisions")) as CardKey);
   }, []);
   const a = useMemo(() => (db ? computeAlerts(db, demo, { projectId: projectId || undefined, owner: owner || undefined }) : null), [db, demo, projectId, owner]);
   if (!db || !a) return null;
@@ -60,7 +63,16 @@ export default function Dashboard() {
   const isEmpty = !projects.length && !recs("clients").length;
 
   const open = (x: AlertItem) => (x.collection === "projects" ? router.push(`/projects/${x.rec.id}`) : openRecord(x.collection as CollectionKey, x.rec.id));
-  const list = a[sel];
+  const lists: Record<CardKey, AlertItem[]> = {
+    decisions: a.decisions,
+    overdue: [...a.overdue, ...a.today.map((x) => ({ ...x, note: "موعد امروز" }))],
+    blockers: a.blockers,
+    waitingCustomer: a.waitingCustomer,
+    money: [...a.receivables, ...a.upcoming],
+    ready: a.ready,
+    incomplete: a.incomplete,
+  };
+  const list = lists[sel];
 
   return (
     <>
@@ -112,7 +124,7 @@ export default function Dashboard() {
               در <Link href="/settings">تنظیمات</Link> نام خود و اعضای تیم را ثبت کنید.
             </li>
             <li>
-              اولین <Link href="/clients">مجموعه / فرصت همکاری</Link> را بسازید؛ فقط نام اجباری است.
+              اولین <Link href="/projects?tab=clients">مجموعه / فرصت همکاری</Link> را بسازید؛ فقط نام اجباری است.
             </li>
             <li>از کارت مجموعه، «تبدیل به پروژه» را بزنید؛ سوابق بدون ورود دوباره منتقل می‌شوند.</li>
             <li>فایل‌ها را از Finder روی برنامه بکشید تا در پوشه پروژه ذخیره شوند.</li>
@@ -121,9 +133,11 @@ export default function Dashboard() {
         </Card>
       )}
 
+      {!isEmpty && <ManagerOverview projectId={projectId || undefined} owner={owner || undefined} />}
+
       <div className="stat-row">
         {CARDS.map((c) => {
-          const n = a[c.key].length;
+          const n = lists[c.key].length;
           return (
             <button
               key={c.key}
@@ -171,6 +185,7 @@ export default function Dashboard() {
                       {x.note && <span>{x.note}</span>}
                     </div>
                     {sel === "decisions" && <DecideButtons collection={x.collection as CollectionKey} rec={x.rec} />}
+                    {sel === "blockers" && x.collection === "risks" && <ResolveBlockerButton rec={x.rec} />}
                   </div>
                   {x.rec.status && <Badge value={x.rec.status} />}
                 </li>

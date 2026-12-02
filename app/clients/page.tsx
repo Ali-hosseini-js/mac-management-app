@@ -1,15 +1,10 @@
 "use client";
-import { PageHead } from "@/components/ui";
-import { EntityList } from "@/components/EntityList";
+// مرحله ۵: مجموعه‌ها و فرصت‌ها زبانه‌ای از «پروژه‌ها و فرصت‌ها» است؛ این مسیر برای پیوندهای قدیمی باز می‌ماند.
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export default function ClientsPage() {
-  return (
-    <>
-      <PageHead
-        title="مجموعه‌ها و فرصت‌های همکاری"
-        desc="هر مجموعه پرونده مستقل و شناسه ثابت دارد. از فروش فهرست امکانات شروع نمی‌کنیم؛ اول تصمیم‌ها و مسائل واقعی مجموعه را می‌شناسیم. کارت را باز کنید و «تبدیل به پروژه» را بزنید."
-      />
-      <EntityList collection="clients" />
-    </>
-  );
+  const router = useRouter();
+  useEffect(() => router.replace("/projects?tab=clients"), [router]);
+  return null;
 }

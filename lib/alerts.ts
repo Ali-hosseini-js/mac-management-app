@@ -2,6 +2,7 @@
 import type { DB, Rec, AuditEvent } from "./types";
 import { diffDays, todayIso } from "./jalali";
 import { TASK_OPEN, STAGES } from "./schema";
+import { faDigits } from "./format";
 import { invoiceBalance, isIssued, isVoid, lastActivity, nextAction, overallHealth } from "./calc";
 
 export interface AlertItem {
@@ -17,6 +18,8 @@ export interface Alerts {
   waitingCustomer: AlertItem[];
   attention: AlertItem[];
   receivables: AlertItem[];
+  /** مانع‌های باز و کارهای مسدود، با مالک و مدت */
+  blockers: AlertItem[];
   upcoming: AlertItem[];
   ready: AlertItem[];
   incomplete: AlertItem[];
@@ -31,9 +34,8 @@ export function computeAlerts(
 ): Alerts {
   const inScope = (r: Rec) =>
     r.demo === demo && !r.archived && (!f.projectId || r.projectId === f.projectId || r.id === f.projectId);
-  const byOwner = (r: Rec) => !f.owner || r.owner === f.owner || r.manager === f.owner || r.approver === f.owner;
   const d = db.data;
-  const openTasks = d.tasks.filter((t) => inScope(t) && byOwner(t) && TASK_OPEN.includes(t.status));
+  const openTasks = d.tasks.filter((t) => inScope(t) && TASK_OPEN.includes(t.status));
   const projects = d.projects.filter((p) => inScope(p) && !["لغوشده", "مختومه"].includes(p.status));
   const within = (iso: string | undefined, days: number) => !!iso && diffDays(iso, today) >= 0 && diffDays(iso, today) <= days;
 
@@ -62,6 +64,24 @@ export function computeAlerts(
     receivables: d.invoices
       .filter((i) => inScope(i) && isIssued(i) && !isVoid(i) && i.due && diffDays(today, i.due) > 0 && invoiceBalance(db, i) > 0)
       .map((rec) => ({ collection: "invoices" as const, rec, note: "سررسید گذشته" })),
+    blockers: [
+      ...d.risks
+        .filter((k) => inScope(k) && k.kind === "مانع" && k.status !== "بسته")
+        .sort((x, y) => (x.startedAt || x.createdAt).localeCompare(y.startedAt || y.createdAt))
+        .map((rec) => {
+          const days = Math.max(0, diffDays(today, (rec.startedAt || rec.createdAt).slice(0, 10)));
+          const tasks = (rec.blockedTasks || []) as string[];
+          return {
+            collection: "risks" as const,
+            rec,
+            note: [rec.owner || "مالک تعیین نشده", `${faDigits(days)} روز`, tasks.length ? `متوقف: ${tasks.join("، ")}` : ""].filter(Boolean).join(" · "),
+          };
+        }),
+      // کار مسدود قدیمی که مانع بازی به آن وصل نیست
+      ...openTasks
+        .filter((t) => t.status === "مسدود" && !d.risks.some((k) => !k.archived && k.kind === "مانع" && k.status !== "بسته" && (k.blockedTasks || []).includes(t.id)))
+        .map((rec) => ({ collection: "tasks" as const, rec, note: "مسدود بدون مانع ثبت‌شده" })),
+    ],
     upcoming: [
       ...d.commitments.filter((x) => inScope(x) && x.status === "باز" && within(x.due, 14)).map((rec) => ({ collection: "commitments" as const, rec, note: "تعهد هزینه" })),
       ...d.renewals.filter((x) => inScope(x) && x.status === "در انتظار تصمیم" && (within(x.decisionDue, 14) || within(x.paymentDue, 14))).map((rec) => ({ collection: "renewals" as const, rec, note: "تمدید" })),
@@ -90,6 +110,31 @@ export function computeAlerts(
     ],
     changes: [],
   };
+  if (f.owner) {
+    // فیلتر فرد روی همه کارت‌ها: هر مورد به کسی تعلق دارد که باید رویش اقدام کند؛
+    // موردی که صاحب مشخص ندارد به مدیر پروژه‌اش می‌رسد
+    const o = f.owner;
+    const pm = (r: Rec) => d.projects.find((p) => p.id === r.projectId)?.manager;
+    const mine = (x: AlertItem) => {
+      const r = x.rec;
+      switch (x.collection) {
+        case "tasks":
+          return r.owner ? r.owner === o || r.reviewer === o : r.reviewer === o || pm(r) === o;
+        case "approvals":
+          return r.approver ? r.approver === o : pm(r) === o;
+        case "decisions":
+          return r.decider ? r.decider === o : pm(r) === o;
+        case "risks":
+        case "tickets":
+          return r.owner ? r.owner === o : pm(r) === o;
+        case "projects":
+          return r.manager === o;
+        default:
+          return pm(r) === o;
+      }
+    };
+    for (const k of Object.keys(a) as (keyof Alerts)[]) if (k !== "changes") (a[k] as AlertItem[]) = (a[k] as AlertItem[]).filter(mine);
+  }
   const since = db.settings.lastReportAt || new Date(Date.now() - 7 * 86400000).toISOString();
   a.changes = db.audit
     .filter((e) => e.demo === demo && e.at > since && ["create", "stage", "void", "archive"].includes(e.op))
