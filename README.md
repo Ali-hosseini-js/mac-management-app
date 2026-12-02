@@ -22,6 +22,12 @@ npm run package:mac
 
 خروجی: `dist/SNP-<نسخه>.dmg`، یک فایل برای مک‌های Apple Silicon و Intel، بدون نیاز به Node.js روی رایانه مقصد. همان برنامه Next.js داخل Electron اجرا می‌شود (`electron-app/`). راهنمای نصب برای کاربر: [INSTALL-FA.md](INSTALL-FA.md). برای نسخه جدید، `version` را در `electron-app/package.json` بالا ببرید و دوباره بسازید.
 
+انتشار برای دریافت مدیر: پس از ساخت، فایل را به‌صورت Release در GitHub منتشر کنید (لینک ثابت دریافت: `https://github.com/Ali-hosseini-js/mac-management-app/releases/latest`):
+
+```bash
+gh release create v<نسخه> dist/SNP-<نسخه>.dmg --title "SNP <نسخه>" --notes "…"
+```
+
 برنامه با امضای ad-hoc ساخته می‌شود؛ بار اول باید از System Settings ← Privacy & Security گزینه Open Anyway زده شود. با حساب Apple Developer می‌توان `mac.identity` را در `electron-builder.yml` تنظیم و notarize کرد تا این مرحله حذف شود.
 
 ## نصب روی همین لپ‌تاپ به‌صورت PWA (روش قدیمی، نیازمند Node.js)
