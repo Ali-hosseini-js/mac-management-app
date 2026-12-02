@@ -1,0 +1,15 @@
+"use client";
+import { PageHead } from "@/components/ui";
+import { TabbedLists } from "@/components/TabbedLists";
+
+export default function MeetingsPage() {
+  return (
+    <>
+      <PageHead
+        title="جلسات، تصمیم‌ها و تأییدها"
+        desc="«مطرح شد» معادل «توافق شد» نیست. تصمیم‌ها نسخه دارند و صف تأیید، درخواست‌کننده و تأییدکننده را جدا ثبت می‌کند. تغییر تا تصویب، تعهد اجرا نمی‌سازد."
+      />
+      <TabbedLists id="meetings" collections={["meetings", "decisions", "approvals", "changes", "risks"]} />
+    </>
+  );
+}

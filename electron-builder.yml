@@ -1,0 +1,55 @@
+# ساخت برنامه مک SNP (.dmg) — یک فایل برای مک‌های Apple Silicon و Intel
+appId: ir.sananik.vetbi
+productName: SNP
+copyright: "© Sananik Pendar"
+electronVersion: 44.9.3
+directories:
+  app: electron-app
+  output: dist
+  buildResources: build-resources
+asar: true
+# فقط فایل‌های پوسته مک؛ کتابخانه‌های پروژه داخل سرور مستقل (build/server) هستند
+files:
+  - main.js
+  - preload.js
+  - drag-icon.png
+  - package.json
+  - "!**/node_modules/**"
+afterPack: scripts/after-pack.cjs
+npmRebuild: false
+nodeGypRebuild: false
+extraResources:
+  - from: build/server
+    to: server
+    filter:
+      - "**/*"
+      - ".next/**/*"
+mac:
+  target:
+    - target: dmg
+      arch: universal
+  category: public.app-category.business
+  icon: build-resources/icon.icns
+  # بدون حساب Apple Developer: امضای ad-hoc (اولین اجرا نیاز به «Open Anyway» دارد)
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  minimumSystemVersion: "12.0"
+  extendInfo:
+    CFBundleDevelopmentRegion: fa
+    CFBundleDisplayName: SNP
+    NSDocumentsFolderUsageDescription: "SNP داده‌ها و فایل‌های پروژه را در پوشه Documents/VetBI-Data ذخیره می‌کند."
+    NSDownloadsFolderUsageDescription: "برای ذخیره خروجی‌ها و پشتیبان‌ها در پوشه Downloads."
+dmg:
+  title: "SNP"
+  artifactName: "SNP-${version}.dmg"
+  window:
+    width: 540
+    height: 380
+  contents:
+    - x: 140
+      y: 190
+    - x: 400
+      y: 190
+      type: link
+      path: /Applications

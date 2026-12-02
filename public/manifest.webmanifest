@@ -1,0 +1,24 @@
+{
+  "name": "SNP — مدیریت داخلی پروژه‌ها",
+  "short_name": "SNP",
+  "description": "سامانه مدیریت داخلی پروژه‌های SNP؛ داده و فایل‌ها روی همین لپ‌تاپ",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "dir": "rtl",
+  "lang": "fa",
+  "background_color": "#f4f0e8",
+  "theme_color": "#14304b",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "کارها و پیگیری‌ها", "url": "/tasks" },
+    { "name": "اسناد", "url": "/documents" },
+    { "name": "امور مالی", "url": "/finance" }
+  ]
+}

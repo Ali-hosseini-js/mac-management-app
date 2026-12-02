@@ -1,0 +1,442 @@
+<title>SNP Simplification Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&family=Vazirmatn:wght@400;600&display=swap">
+<style>
+/* Layout: a single reading column like an internal memo; findings as tables, the plan as task cards grouped by stage. Palette taken from the SNP app itself. */
+:root {
+  --bg: #f6f4ef;
+  --surface: #ffffff;
+  --surface-2: #faf8f4;
+  --line: #e3ddd2;
+  --line-strong: #cfc7b8;
+  --fg: #1b2430;
+  --fg-2: #5b6573;
+  --fg-3: #8a93a0;
+  --navy: #14304b;
+  --on-navy: #ffffff;
+  --accent: #2b6cb0;
+  --accent-bg: #e3ecf6;
+  --ok: #1f7a4d; --ok-bg: #e5f4ec;
+  --warn: #9a5b00; --warn-bg: #fdf1dc;
+  --bad: #b42318; --bad-bg: #fde8e6;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-fa: "Vazirmatn", "Geeza Pro", Tahoma, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1822; --surface: #16222f; --surface-2: #1a2836; --line: #2a3a4b; --line-strong: #3a4d61;
+    --fg: #e8ecf1; --fg-2: #a9b4c1; --fg-3: #7c8897; --navy: #1d3a57; --on-navy: #eef3f8;
+    --accent: #7fb0ea; --accent-bg: #1a2d44;
+    --ok: #5cc794; --ok-bg: #133325; --warn: #f0b350; --warn-bg: #3a2a10; --bad: #f2867c; --bad-bg: #3d1a17;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1822; --surface: #16222f; --surface-2: #1a2836; --line: #2a3a4b; --line-strong: #3a4d61;
+  --fg: #e8ecf1; --fg-2: #a9b4c1; --fg-3: #7c8897; --navy: #1d3a57; --on-navy: #eef3f8;
+  --accent: #7fb0ea; --accent-bg: #1a2d44;
+  --ok: #5cc794; --ok-bg: #133325; --warn: #f0b350; --warn-bg: #3a2a10; --bad: #f2867c; --bad-bg: #3d1a17;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15.5px; line-height: 1.6; }
+.fa { font-family: var(--font-fa); unicode-bidi: isolate; }
+.mono { font-family: var(--font-mono); font-size: 0.86em; }
+.wrap { max-width: 920px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+header.top { background: var(--navy); color: var(--on-navy); margin-top: calc(-1 * env(safe-area-inset-top, 0px)); padding-top: calc(env(safe-area-inset-top, 0px) + 2.4rem); padding-bottom: 2.2rem; }
+header.top .eyebrow { font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; }
+header.top h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); line-height: 1.2; margin: 0.35rem 0 0.6rem; text-wrap: balance; font-weight: 700; }
+header.top p { margin: 0; max-width: 62ch; opacity: 0.88; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 1.1rem; font-size: 13.5px; opacity: 0.85; }
+
+main { padding-block: 2rem 4rem; display: flex; flex-direction: column; gap: 2.6rem; }
+section > h2 { font-size: 1.32rem; margin: 0 0 0.3rem; text-wrap: balance; }
+section > .lede { color: var(--fg-2); margin: 0 0 1.1rem; max-width: 68ch; }
+h3 { font-size: 1.04rem; margin: 1.4rem 0 0.4rem; }
+p { margin: 0 0 0.7rem; }
+ul { margin: 0 0 0.7rem; padding-left: 1.2rem; }
+li { margin: 0.2rem 0; }
+
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.stat { padding: 14px 16px; border-right: 1px solid var(--line); }
+.stat:last-child { border-right: 0; }
+.stat b { display: block; font-size: 1.7rem; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--navy); }
+:root[data-theme="dark"] .stat b { color: var(--accent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .stat b { color: var(--accent); } }
+.stat span { font-size: 13px; color: var(--fg-2); }
+@media (max-width: 640px) { .stats { grid-template-columns: repeat(2, 1fr); } .stat { border-bottom: 1px solid var(--line); } .stat:nth-child(2n) { border-right: 0; } }
+
+.callout { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 16px 18px; }
+.callout ul { margin: 0; }
+.note { font-size: 13.5px; color: var(--fg-2); }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+thead th { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-2); background: var(--surface-2); font-weight: 600; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+td:first-child { font-weight: 500; }
+.before { color: var(--bad); }
+.after { color: var(--ok); }
+
+.findings { display: flex; flex-direction: column; gap: 14px; }
+.finding { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 16px 18px; }
+.finding h3 { margin: 0 0 0.5rem; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.finding h3 .pt { font-family: var(--font-mono); font-size: 12px; color: var(--fg-2); border: 1px solid var(--line-strong); border-radius: 5px; padding: 1px 6px; }
+.finding ul { margin-bottom: 0; }
+
+.stage { border-top: 2px solid var(--navy); padding-top: 1rem; margin-top: 1.6rem; }
+:root[data-theme="dark"] .stage { border-top-color: var(--accent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .stage { border-top-color: var(--accent); } }
+.stage:first-of-type { margin-top: 0.4rem; }
+.stage-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-bottom: 0.2rem; }
+.stage-head h3 { margin: 0; font-size: 1.12rem; }
+.stage-head .why { color: var(--fg-2); font-size: 14px; }
+.tasks { display: grid; gap: 10px; margin-top: 0.8rem; }
+.task { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 14px 16px; display: grid; gap: 6px; min-width: 0; }
+.task-top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.task-top .id { font-family: var(--font-mono); font-size: 12.5px; color: var(--fg-2); }
+.task-top strong { font-size: 15.5px; }
+.task p { margin: 0; }
+.accept { font-size: 14px; padding: 8px 12px; background: var(--surface-2); border-radius: 7px; border: 1px solid var(--line); }
+.accept b { font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.chip.ok { background: var(--ok-bg); color: var(--ok); }
+.chip.warn { background: var(--warn-bg); color: var(--warn); }
+.chip.info { background: var(--accent-bg); color: var(--accent); }
+.chip.size { background: var(--surface-2); color: var(--fg-2); border: 1px solid var(--line); }
+
+.decide { display: grid; gap: 10px; }
+.decide-item { display: grid; grid-template-columns: 4.5rem 1fr; gap: 4px 14px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.decide-item .ids { font-family: var(--font-mono); font-size: 12.5px; color: var(--warn); padding-top: 2px; }
+.decide-item p { margin: 0; }
+@media (max-width: 520px) { .decide-item { grid-template-columns: 1fr; } }
+
+footer { color: var(--fg-3); font-size: 13px; padding-bottom: 2rem; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <div class="eyebrow">SNP · Sananik Pendar internal management system</div>
+    <h1>Simplification review and staged task list</h1>
+    <p>This review answers the management directive on cutting complexity, removing double entry and reducing management workload. It covers what the current app does well, where time and clicks go today, and a staged plan for approval. No code has changed yet.</p>
+    <div class="meta-row">
+      <span>Date: 2 Dec 2026 · <span class="fa">۱۱ آذر ۱۴۰۵</span></span>
+      <span>Scope: SNP v1.0.0, all 25 record types and 10 screens</span>
+      <span>Status: draft for management approval</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section>
+  <h2>Summary</h2>
+  <p class="lede">The foundations are sound and should be kept. The cost is mostly in the volume of screens and fields, and in facts that have to be typed in two or three places.</p>
+  <div class="stats" role="list">
+    <div class="stat" role="listitem"><b>10</b><span>sidebar menu items</span></div>
+    <div class="stat" role="listitem"><b>13</b><span>tabs on each project page</span></div>
+    <div class="stat" role="listitem"><b>25</b><span>record types</span></div>
+    <div class="stat" role="listitem"><b>280</b><span>form fields in total</span></div>
+    <div class="stat" role="listitem"><b>9</b><span>facts with no single source</span></div>
+  </div>
+  <div style="height:14px"></div>
+  <div class="callout">
+    <ul>
+      <li><b>Keep:</b> stable IDs, versioning, full change history, archive instead of delete, voiding for money records, baseline dates, decision versions and duplicate protection all work today and are covered by tests.</li>
+      <li><b>Already reused well:</b> turning an opportunity into a project carries its goal and next action over, and meeting rows become tasks and decisions without duplicates. The plan builds on these.</li>
+      <li><b>Main costs:</b> “Quick add” opens the full form, a meeting needs two saves, approving anything takes four clicks, and next action, waiting-on, blockers and health are typed by hand instead of read from the work already recorded.</li>
+      <li><b>Gaps against the directive:</b> the command room does not show blockers, its “mine” filter only applies to tasks, and there is no personal work view for team members.</li>
+      <li><b>Proposal:</b> 6 stages and 20 tasks, each with an acceptance test measured in clicks, fields shown or manual entries removed. Stages 0 and 1 change no stored data and need no structural decision.</li>
+    </ul>
+  </div>
+  <p class="note" style="margin-top:10px">On the development Mac the data folder currently holds only demo records. Changing how data is entered is therefore low-risk now. Every task below still preserves existing records and history.</p>
+</section>
+
+<section>
+  <h2>Findings by directive point</h2>
+  <p class="lede">Numbered to match the seven points of the directive. Point 7 (staged delivery) is the plan further down.</p>
+  <div class="findings">
+
+    <div class="finding">
+      <h3><span class="pt">Point 1</span> Menus, project pages and forms</h3>
+      <ul>
+        <li>The sidebar has 10 items. The <span class="fa">«جلسات، تصمیم‌ها و تأییدها»</span> page also holds change requests and risks (5 tabs), Finance has 8 tabs, and support and renewals sit on their own page.</li>
+        <li>Each project page has 13 tabs. Most repeat a list that also has its own global page, so there are two ways into the same data.</li>
+        <li>Largest forms: Project 21 fields, Contract 20, Client 18, Task 16, Problem 16, Requirement 16, Test 15. Most forms require only one field but show every field at once.</li>
+        <li>The stage on tasks and deliverables is picked by hand, although the project already knows its current stage.</li>
+      </ul>
+    </div>
+
+    <div class="finding">
+      <h3><span class="pt">Point 2</span> Fast entry of tasks, meetings, decisions and follow-ups</h3>
+      <ul>
+        <li><span class="fa">«ثبت سریع»</span> opens the same full form (for a task, 16 fields plus a project picker). Outside a project page the project is chosen from a dropdown every time.</li>
+        <li>After saving, the new record opens automatically in a side panel, which then has to be closed.</li>
+        <li>A meeting is saved first, then reopened to add action and decision rows, then saved again.</li>
+        <li>Decisions from a meeting start as <span class="fa">«پیشنهاد»</span>. Approving each one takes open → edit → change status → save.</li>
+      </ul>
+    </div>
+
+    <div class="finding">
+      <h3><span class="pt">Point 3</span> One reference source per fact</h3>
+      <p>These facts are entered in more than one place today, so they can disagree:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Fact</th><th>Entered today in</th><th>Proposed single source</th></tr></thead>
+          <tbody>
+            <tr><td>Next action</td><td>Project field, client field, and the tasks themselves</td><td>Earliest open task; typed text only for a project with no tasks</td></tr>
+            <tr><td>Waiting on whom</td><td>Project status “waiting for client”, project “waiting on” field, client-side tasks</td><td>Open client-side tasks and deliverables awaiting acceptance</td></tr>
+            <tr><td>Blocker</td><td>Task status <span class="fa">«مسدود»</span> and a separate risk record of kind <span class="fa">«مانع»</span></td><td>One “mark blocked” action that writes both and links them</td></tr>
+            <tr><td>Scope change approval</td><td>Change request status, an approval request, and a decision that must be approved</td><td>One “approve change” action that writes the decision and links it</td></tr>
+            <tr><td>What has been approved</td><td>Project free-text field, approved decisions, accepted deliverables</td><td>List built from approved decisions and accepted deliverables</td></tr>
+            <tr><td>Next output</td><td>Project free-text field and the deliverables list</td><td>Nearest unaccepted deliverable</td></tr>
+            <tr><td>Project health</td><td>Four manual selects plus a reason; nothing derived</td><td>Suggested from recorded data, confirmed by the manager</td></tr>
+            <tr><td>People’s names</td><td>Decider, change requester, demo evaluator and acceptance approver are free text; other fields use the team list</td><td>Team-list picker everywhere (stored text unchanged)</td></tr>
+            <tr><td>Approval’s related record</td><td>Free-text ID</td><td>Searchable link (stores the same ID)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="finding">
+      <h3><span class="pt">Point 4</span> Automatic status, next actions, blockers and pending decisions</h3>
+      <ul>
+        <li>Already computed from data: overdue and today’s tasks, waiting on client, overdue receivables, commitments due in 14 days, deliverables ready for review, incomplete projects, and changes since the last report.</li>
+        <li>Missing: blockers (open <span class="fa">«مانع»</span> records and <span class="fa">«مسدود»</span> tasks) appear nowhere on the command room.</li>
+        <li>Project health is never derived; it is whatever was last typed, even when overdue work or unpaid invoices say otherwise.</li>
+        <li>The project summary shows the eight-question answers as typed text, with only small hints from the data underneath.</li>
+      </ul>
+    </div>
+
+    <div class="finding">
+      <h3><span class="pt">Point 5</span> Manager command room and each member’s own view</h3>
+      <ul>
+        <li><span class="fa">«اتاق فرمان من»</span> has 9 count cards and shows one list at a time.</li>
+        <li>The person filter applies only to tasks and projects. <span class="fa">«نیازمند تصمیم من»</span> lists every pending approval, whoever the approver is.</li>
+        <li>There is no “my work” page. The app has one user name in Settings plus a team list, so a per-member view can be a filter. Separate logins per person would be an architecture change and is outside this plan.</li>
+      </ul>
+    </div>
+
+    <div class="finding">
+      <h3><span class="pt">Point 6</span> Data, IDs, history, versions, financial controls and confidentiality</h3>
+      <p>In place today and protected by the existing test suite (15 tests):</p>
+      <ul>
+        <li>Prefixed IDs that are never reused (<span class="mono">PR-0001</span>, <span class="mono">TK-0001</span>, …).</li>
+        <li>Every record versioned; an edit made on a stale copy is rejected instead of overwriting.</li>
+        <li>Full history: who, when, before/after for each field, and the reason where one is required.</li>
+        <li>Nothing is deleted. Records are archived with a reason. Issued invoices, approved expenses, receipts and payments cannot be edited, only voided with a reason.</li>
+        <li>Baseline due dates change only with a reason; approved decisions are revised as a new version and the old one is kept.</li>
+        <li>For sensitive approvals the requester cannot approve their own request unless the policy is switched on.</li>
+        <li>Duplicate protection for client names, invoice numbers, meeting rows and identical files.</li>
+        <li>Demo data never mixes with real totals; daily automatic backup and restore.</li>
+      </ul>
+      <p class="note">One gap to note: confidentiality is a label on clients and documents, and nothing restricts who sees a confidential item. On a single-user laptop that is acceptable; it becomes a real issue if the team starts sharing the app.</p>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <h2>Where the clicks go today</h2>
+  <p class="lede">The directive measures success by time, clicks, manual entry and management workload. These seven daily tasks are the yardstick. Today’s figures are counted from the code; task T0.1 times them on the real app before any change, and each later stage is accepted against them.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Daily task</th><th>Today</th><th>Target</th></tr></thead>
+      <tbody>
+        <tr><td>Log a follow-up task from the command room</td><td class="before">5 clicks, project dropdown, 17 fields shown, a panel to close</td><td class="after">2 clicks, 4 fields shown</td></tr>
+        <tr><td>Record a meeting with 3 actions and 1 decision</td><td class="before">2 separate saves, about 20 clicks</td><td class="after">1 form, 1 save, about 10 clicks</td></tr>
+        <tr><td>Approve a proposed decision or approval request</td><td class="before">4 clicks per item from the record</td><td class="after">1 click and confirm, from the command room</td></tr>
+        <tr><td>Mark a task blocked, with its reason</td><td class="before">2 records, about 10 clicks</td><td class="after">1 dialog, 3 clicks</td></tr>
+        <tr><td>Approve a scope change</td><td class="before">2–3 records (change, decision, approval)</td><td class="after">1 action</td></tr>
+        <tr><td>Weekly status update of one project</td><td class="before">21-field form; next action, waiting-on, 4 health values and reason typed</td><td class="after">Confirm suggested values, 3 clicks or fewer</td></tr>
+        <tr><td>See my own open work</td><td class="before">Command room plus person filter (tasks only)</td><td class="after">“My work” page, 1 click, all record types</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>Staged task list</h2>
+  <p class="lede">Each stage can ship and be checked on its own. Every task keeps existing records, IDs and history. Fields that leave a form are hidden, never deleted, and their values stay visible in history. Sizes: S about a day, M two to four days, L about a week.</p>
+
+  <div class="stage">
+    <div class="stage-head"><h3>Stage 0 · Groundwork</h3><span class="why">No visible change. Sets the yardstick and the safety net.</span></div>
+    <div class="tasks">
+      <div class="task">
+        <div class="task-top"><span class="id">T0.1</span><strong>Measure the seven daily tasks</strong></div>
+        <p>Time each task above on the current build: clicks, fields shown, seconds, and manual entries.</p>
+        <div class="accept"><b>Accepted when</b> management signs off the baseline table; later stages are judged against it.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">S</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T0.2</span><strong>Lock in the safeguards with tests</strong></div>
+        <p>Add tests for what the 15 existing tests miss: IDs never reused, archive and restore, a history entry with before/after for every kind of change, and backup–restore round trip.</p>
+        <div class="accept"><b>Accepted when</b> all tests pass now, and are re-run and pass at the end of every later stage.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">S</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head"><h3>Stage 1 · Quick entry</h3><span class="why">Directive point 2. Largest daily saving, no change to stored data.</span></div>
+    <div class="tasks">
+      <div class="task">
+        <div class="task-top"><span class="id">T1.1</span><strong>Short quick-add form</strong></div>
+        <p>Quick add shows only the required fields and three key ones (for a task: title, owner, due date). The project is pre-filled from the current page or the last one used. “More fields” opens the full form.</p>
+        <div class="accept"><b>Accepted when</b> a task is logged in 2 clicks plus typing, and the stored record is identical to one made with the full form.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">M</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T1.2</span><strong>Stay in place after saving</strong></div>
+        <p>After a quick add, show a confirmation with an “Open” link instead of opening the record panel.</p>
+        <div class="accept"><b>Accepted when</b> no panel has to be closed after a quick add.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">S</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T1.3</span><strong>One-screen meeting entry</strong></div>
+        <p>Subject, date, project, and action and decision rows in one form. One save creates the meeting, its tasks and its proposed decisions, using the existing duplicate-safe rule.</p>
+        <div class="accept"><b>Accepted when</b> the meeting task meets its target, and saving the same meeting twice still creates no duplicates.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">M</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T1.4</span><strong>Decide from the command room</strong></div>
+        <p>Approve, reject or return-for-changes buttons on each pending approval, proposed decision and billing review. Rejecting asks for a note.</p>
+        <div class="accept"><b>Accepted when</b> a decision takes 1 click and a confirm, with the same history entry and self-approval rule as today.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">M</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head"><h3>Stage 2 · One source per fact</h3><span class="why">Directive point 3. Removes double entry.</span></div>
+    <div class="tasks">
+      <div class="task">
+        <div class="task-top"><span class="id">T2.1</span><strong>Next action and next output read from the work</strong></div>
+        <p>A project’s next action comes from its earliest open task; its next output from the nearest unaccepted deliverable. Typed text stays available for a project with no tasks. Existing typed values are kept.</p>
+        <div class="accept"><b>Accepted when</b> next action is not typed anywhere for a project that has tasks, and the command room and project page show the same value.</div>
+        <div class="chips"><span class="chip warn">Needs approval</span><span class="chip size">M</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T2.2</span><strong>“Waiting on” read from the work</strong></div>
+        <p>Built from open client-side tasks and deliverables awaiting acceptance. The manual field leaves the form; its past values stay in history.</p>
+        <div class="accept"><b>Accepted when</b> “waiting for client” appears without being typed, and no project shows two different answers.</div>
+        <div class="chips"><span class="chip warn">Needs approval</span><span class="chip size">S</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T2.3</span><strong>One “mark blocked” action</strong></div>
+        <p>On a task: reason, owner and expected date. Creates the <span class="fa">«مانع»</span> record, links it and sets the task to blocked. Closing the blocker offers to unblock the task.</p>
+        <div class="accept"><b>Accepted when</b> the blocked-task target is met, and no blocked task exists without a linked reason.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">M</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T2.4</span><strong>One “approve change” action</strong></div>
+        <p>On a change request: writes the approved decision, links it and marks the change approved. The rule that a change needs an approved decision stays.</p>
+        <div class="accept"><b>Accepted when</b> a scope change is approved in one action and the decision, link and history all exist as before.</div>
+        <div class="chips"><span class="chip warn">Needs approval</span><span class="chip size">M</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T2.5</span><strong>Consistent names and stage</strong></div>
+        <p>Team-list picker for the four free-text name fields; new tasks and deliverables take the project’s current stage by default; an approval’s related record becomes a searchable link.</p>
+        <div class="accept"><b>Accepted when</b> every person field offers the team list and stored values keep their current format.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">S</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head"><h3>Stage 3 · Automatic status</h3><span class="why">Directive point 4. Status comes from recorded work, not weekly typing.</span></div>
+    <div class="tasks">
+      <div class="task">
+        <div class="task-top"><span class="id">T3.1</span><strong>Suggested health, confirmed by the manager</strong></div>
+        <p>For each health dimension, a suggestion with its reason: time from overdue work against baseline, scope from open change requests, data from failed tests and open blockers, finance from overdue receivables and spending against budget. Nothing is saved until the manager accepts or overrides it.</p>
+        <div class="accept"><b>Accepted when</b> every suggestion names the records it came from and a weekly update takes 3 clicks or fewer.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">L</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T3.2</span><strong>Automatic project brief</strong></div>
+        <p>The Summary tab shows stage, the next three actions, open blockers, who we are waiting on, items awaiting a decision, the last valid decision and the money position. The eight-question text fields become optional notes.</p>
+        <div class="accept"><b>Accepted when</b> a project’s status can be read without any field having been typed for it.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">M</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T3.3</span><strong>Blockers on the command room</strong></div>
+        <p>A card listing open blockers and blocked tasks, with owner and age.</p>
+        <div class="accept"><b>Accepted when</b> every open blocker is visible on the command room.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">S</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head"><h3>Stage 4 · Command room and “My work”</h3><span class="why">Directive point 5.</span></div>
+    <div class="tasks">
+      <div class="task">
+        <div class="task-top"><span class="id">T4.1</span><strong>Manager overview</strong></div>
+        <p>One row per active project: stage, health, next action, blockers, decisions waiting and overdue money, above the cards. Cards go from 9 to 6 by merging today with overdue, and upcoming with receivables.</p>
+        <div class="accept"><b>Accepted when</b> the manager can answer “what needs me today” without opening a project.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">M</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T4.2</span><strong>“My work” page</strong></div>
+        <p>Pick a person (defaults to the name in Settings): their overdue, today and this-week tasks, approvals waiting on them, and tickets, risks and deliverables they own. It is a view, not access control.</p>
+        <div class="accept"><b>Accepted when</b> each team member sees all their open items in 1 click.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">M</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T4.3</span><strong>Person filter on every card</strong></div>
+        <p>The command-room person filter also matches approver, reviewer, ticket owner and risk owner.</p>
+        <div class="accept"><b>Accepted when</b> “needs my decision” shows only items where the chosen person is the approver.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">S</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head"><h3>Stage 5 · Menus and project page</h3><span class="why">Directive point 1. Done last, because stages 1–4 remove the need for many screens.</span></div>
+    <div class="tasks">
+      <div class="task">
+        <div class="task-top"><span class="id">T5.1</span><strong>Sidebar from 10 items to 7</strong></div>
+        <p>Command room, My work, Projects (opportunities as a tab), Tasks, Meetings and decisions, Finance (with renewals), Documents. Reports and Settings move to a footer group. Support tickets are reached from the project and from My work.</p>
+        <div class="accept"><b>Accepted when</b> every list is still reachable and no daily task takes more clicks than its baseline.</div>
+        <div class="chips"><span class="chip warn">Needs approval</span><span class="chip size">M</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T5.2</span><strong>Project page from 13 tabs to 6</strong></div>
+        <p>Summary · Work (deliverables, tasks, blockers) · Discovery and design (problems, requirements, fit, demo, tests) · Meetings and decisions (with approvals and changes) · Contract and finance · Documents and history (with support).</p>
+        <div class="accept"><b>Accepted when</b> all 25 record types remain reachable from the project page.</div>
+        <div class="chips"><span class="chip warn">Needs approval</span><span class="chip size">M</span></div>
+      </div>
+      <div class="task">
+        <div class="task-top"><span class="id">T5.3</span><strong>Main fields first in every form</strong></div>
+        <p>Each form opens with its main fields; the other sections are collapsed and open on demand.</p>
+        <div class="accept"><b>Accepted when</b> no form shows more than 8 fields when it opens, and every field can still be filled.</div>
+        <div class="chips"><span class="chip ok">No data change</span><span class="chip size">M</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Needs a management decision</h2>
+  <p class="lede">The directive requires prior approval for changes to the reference source of data, to structure or to scope. These are the items in the plan that need it.</p>
+  <div class="decide">
+    <div class="decide-item"><span class="ids">T2.1 T2.2</span><p>Next action, next output and waiting-on are read from tasks and deliverables instead of typed on the project.</p></div>
+    <div class="decide-item"><span class="ids">T2.4</span><p>Approving a change request creates the approved decision automatically.</p></div>
+    <div class="decide-item"><span class="ids">T5.1 T5.2</span><p>The new sidebar and project-page grouping.</p></div>
+    <div class="decide-item"><span class="ids">Not planned</span><p>Separate logins and roles per person, enforced confidentiality, renaming the data folder, and removing any record type or stored field. Each would need its own approval.</p></div>
+  </div>
+  <h3>Recommended start</h3>
+  <p>Approve Stages 0 and 1 now. They carry the largest daily saving, change no stored data and need none of the decisions above. The decisions for Stage 2 can be taken while Stage 1 is being built.</p>
+</section>
+
+<footer>Based on a full read of the SNP v1.0.0 code: record definitions, server rules, command-room calculations and every screen. Click counts are counted from the code and will be timed in T0.1.</footer>
+
+</main>

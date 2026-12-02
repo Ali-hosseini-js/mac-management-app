@@ -1,0 +1,9 @@
+{
+  "name": "vetbi",
+  "productName": "SNP",
+  "version": "1.0.0",
+  "description": "سامانه مدیریت داخلی پروژه‌های SNP",
+  "author": "Sananik Pendar",
+  "main": "main.js",
+  "private": true
+}
