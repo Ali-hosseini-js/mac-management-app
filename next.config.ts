@@ -12,6 +12,20 @@ const nextConfig: NextConfig = {
   // پوشه‌های اضافی در scripts/package-mac.sh پاک می‌شوند.
   // بدون سرویس بهینه‌سازی تصویر (نیازی به ماژول بومی sharp نباشد)
   images: { unoptimized: true },
+  // مسیرهای نسخه ۱ به نماهای SNP 2 (نشانک‌ها و پیوندهای قدیمی کار می‌کنند)
+  async redirects() {
+    return [
+      { source: "/projects", destination: "/portfolio", permanent: false },
+      { source: "/projects/:id", destination: "/portfolio/:id", permanent: false },
+      { source: "/my", destination: "/day", permanent: false },
+      { source: "/tasks", destination: "/day", permanent: false },
+      { source: "/support", destination: "/day", permanent: false },
+      { source: "/clients", destination: "/people", permanent: false },
+      { source: "/meetings", destination: "/people", permanent: false },
+      { source: "/documents", destination: "/inbox", permanent: false },
+      { source: "/reports", destination: "/intelligence", permanent: false },
+    ];
+  },
 };
 
 export default nextConfig;

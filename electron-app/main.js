@@ -154,6 +154,20 @@ function createWindow() {
 /* ---------- کشیدن فایل به بیرون ---------- */
 let dragIcon = null;
 const dragDirs = [];
+ipcMain.handle("vetbi:pickFolder", async () => {
+  const r = await dialog.showOpenDialog(win, { title: "انتخاب پوشه برای پیوند فقط‌خواندنی", properties: ["openDirectory"] });
+  return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+});
+
+ipcMain.handle("vetbi:printToPDF", async (e, name) => {
+  const safe = String(name || "SNP-report").replace(/[\\/:*?"<>|]/g, "_").slice(0, 120);
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath("documents"), `${safe}.pdf`), filters: [{ name: "PDF", extensions: ["pdf"] }] });
+  if (r.canceled || !r.filePath) return { ok: false };
+  const data = await e.sender.printToPDF({ printBackground: true, pageSize: "A4", margins: { marginType: "default" } });
+  fs.writeFileSync(r.filePath, data);
+  return { ok: true, path: r.filePath };
+});
+
 ipcMain.on("vetbi:drag", (e, payload) => {
   try {
     if (!e.senderFrame || !e.senderFrame.url.startsWith(base)) return;

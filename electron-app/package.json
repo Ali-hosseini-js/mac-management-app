@@ -1,8 +1,8 @@
 {
   "name": "vetbi",
   "productName": "SNP",
-  "version": "1.1.1",
-  "description": "سامانه مدیریت داخلی پروژه‌های SNP",
+  "version": "2.0.0",
+  "description": "SNP — سیستم‌عامل مدیریتی مدیرعامل",
   "author": "Sananik Pendar",
   "main": "main.js",
   "private": true

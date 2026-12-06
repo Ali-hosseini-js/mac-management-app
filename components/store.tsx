@@ -31,7 +31,7 @@ interface Store {
   settings: Settings | null;
   demo: boolean;
   run: (op: Op, opts?: { quiet?: boolean; okText?: string }) => Promise<OpResult>;
-  upload: (file: File, args: { projectId: string; docId?: string; title?: string; category?: string }) => Promise<OpResult>;
+  upload: (file: File, args: { projectId?: string; docId?: string; title?: string; kind?: string; confidentiality?: string }) => Promise<OpResult>;
   reload: () => Promise<void>;
   /** رکوردهای فعال (غیربایگانی) در حالت داده فعلی */
   recs: (c: CollectionKey, opts?: { archived?: boolean }) => Rec[];
@@ -67,19 +67,20 @@ function opCollection(op: Op): CollectionKey {
   if ("collection" in op) return op.collection;
   switch (op.type) {
     case "reviseDecision":
+    case "decide":
       return "decisions";
     case "convertCommitment":
       return "commitments";
-    case "meetingItems":
-      return "meetings";
-    case "clientToProject":
-      return "clients";
-    case "blockTask":
-      return "tasks";
+    case "orgToProject":
+      return "organizations";
+    case "blockAction":
+    case "completeAction":
+    case "rescheduleAction":
+      return "actions";
     case "resolveBlocker":
       return "risks";
-    case "approveChange":
-      return "changes";
+    case "acceptMilestone":
+      return "milestones";
     default:
       return "projects";
   }
@@ -194,6 +195,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             return body;
           }
           lastErr = body;
+          if (body.conflicts?.length) lastErr = { ...body, error: `${body.error} ${body.conflicts.map((c) => c.message).join(" ")}` };
           if (body.code === "conflict" && body.current) merge({ ok: true, records: [{ collection: opCollection(op), record: body.current }] });
           break;
         }
@@ -208,12 +210,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const upload = useCallback(
-    async (file: File, args: { projectId: string; docId?: string; title?: string; category?: string }): Promise<OpResult> => {
+    async (file: File, args: { projectId?: string; docId?: string; title?: string; kind?: string; confidentiality?: string }): Promise<OpResult> => {
       const opId = newOpId();
-      const q = new URLSearchParams({ opId, projectId: args.projectId, name: file.name });
+      const q = new URLSearchParams({ opId, name: file.name });
+      if (args.projectId) q.set("projectId", args.projectId);
       if (args.docId) q.set("docId", args.docId);
       if (args.title) q.set("title", args.title);
-      if (args.category) q.set("category", args.category);
+      if (args.kind) q.set("kind", args.kind);
+      if (args.confidentiality) q.set("confidentiality", args.confidentiality);
       pending.current += 1;
       setSaveState("saving");
       try {

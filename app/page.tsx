@@ -1,238 +1,168 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Eye, Zap } from "lucide-react";
 import { useStore } from "@/components/store";
-import { Badge, Button, Card, Empty, PageHead } from "@/components/ui";
-import { computeAlerts, type AlertItem } from "@/lib/alerts";
-import { fmtDate, fmtDateTime, fmtMoney, faDigits, type Currency } from "@/lib/format";
+import { commandCenter } from "@/lib/analytics";
+import { fmtDate, fmtDateTime, faDigits } from "@/lib/format";
 import { todayIso } from "@/lib/jalali";
-import { ENTITIES, type CollectionKey } from "@/lib/schema";
-import { recTitle, usePeople } from "@/components/inputs";
-import { DueText, RecLink } from "@/components/display";
-import { invoiceBalance } from "@/lib/calc";
-import { DecideButtons, ResolveBlockerButton } from "@/components/Decide";
-import { ManagerOverview } from "@/components/ManagerOverview";
+import { ActionRow, Metric, RecRow, Section, fmtDays, ProjectChip } from "@/components/Blocks";
+import { Badge, Button, PageHead } from "@/components/ui";
+import { openCapture } from "@/components/Capture";
 
-// مرحله ۴: ده کارت به هفت؛ سلامت پروژه‌ها در جدول «پروژه‌های فعال» بالای صفحه است
-type CardKey = "decisions" | "overdue" | "blockers" | "waitingCustomer" | "money" | "ready" | "incomplete";
-
-const CARDS: { key: CardKey; label: string; tone?: "bad" | "warn"; desc: string }[] = [
-  { key: "decisions", label: "نیازمند تصمیم من", tone: "warn", desc: "درخواست‌های تأیید، تغییرهای در انتظار، تصمیم‌های پیشنهادی و مطالبه‌های آماده بررسی" },
-  { key: "overdue", label: "عقب‌افتاده و امروز", tone: "bad", desc: "کارهای باز با موعد گذشته (با مسئول و علت تأخیر) و کارهای موعد امروز" },
-  { key: "blockers", label: "مانع‌های باز", tone: "bad", desc: "مانع‌هایی که کار را متوقف کرده‌اند، با مالک، مدت و کارهای متوقف" },
-  { key: "waitingCustomer", label: "منتظر مشتری", tone: "warn", desc: "پاسخ، نمونه داده، مجوز یا پذیرش" },
-  { key: "money", label: "پول: معوق و نزدیک", tone: "bad", desc: "صورتحساب‌های سررسیدگذشته، و تعهد، تمدید، قسط و سررسید ۱۴ روز آینده" },
-  { key: "ready", label: "خروجی‌های آماده بررسی", desc: "انجام‌شده توسط تیم و هنوز پذیرفته‌نشده" },
-  { key: "incomplete", label: "اطلاعات ناقص یا قدیمی", desc: "مواردی که مانع قضاوت درباره سلامت پروژه‌اند" },
-];
-/** کارت‌های قدیمی که ادغام شده‌اند (برای انتخاب ذخیره‌شده در مرورگر) */
-const MERGED: Record<string, CardKey> = { today: "overdue", receivables: "money", upcoming: "money", attention: "decisions" };
-
-function load(key: string, def: string) {
-  try {
-    return localStorage.getItem(key) ?? def;
-  } catch {
-    return def;
-  }
-}
-function save(key: string, v: string) {
-  try {
-    localStorage.setItem(key, v);
-  } catch {
-    /* بدون ذخیره محلی هم کار می‌کند */
-  }
-}
-
-export default function Dashboard() {
-  const { db, demo, recs, run, settings, openRecord } = useStore();
-  const router = useRouter();
-  const people = usePeople();
-  const [projectId, setProjectId] = useState("");
-  const [owner, setOwner] = useState("");
-  const [sel, setSel] = useState<CardKey>("decisions");
-  useEffect(() => {
-    setProjectId(load("dash.project", ""));
-    setOwner(load("dash.owner", ""));
-    const saved = load("dash.card", "decisions");
-    setSel((MERGED[saved] || (CARDS.some((c) => c.key === saved) ? saved : "decisions")) as CardKey);
-  }, []);
-  const a = useMemo(() => (db ? computeAlerts(db, demo, { projectId: projectId || undefined, owner: owner || undefined }) : null), [db, demo, projectId, owner]);
-  if (!db || !a) return null;
-  const projects = recs("projects");
-  const isEmpty = !projects.length && !recs("clients").length;
-
-  const open = (x: AlertItem) => (x.collection === "projects" ? router.push(`/projects/${x.rec.id}`) : openRecord(x.collection as CollectionKey, x.rec.id));
-  const lists: Record<CardKey, AlertItem[]> = {
-    decisions: a.decisions,
-    overdue: [...a.overdue, ...a.today.map((x) => ({ ...x, note: "موعد امروز" }))],
-    blockers: a.blockers,
-    waitingCustomer: a.waitingCustomer,
-    money: [...a.receivables, ...a.upcoming],
-    ready: a.ready,
-    incomplete: a.incomplete,
-  };
-  const list = lists[sel];
-
+export default function CommandCenterPage() {
+  const { db, run, settings, openRecord } = useStore();
+  const today = todayIso();
+  const cc = useMemo(() => (db ? commandCenter(db, today) : null), [db, today]);
+  if (!db || !cc) return null;
+  const nothing = !cc.projects.length && !cc.priorities.length && !cc.overdue.length && !cc.decisions.length;
   return (
-    <>
+    <div className="page">
       <PageHead
-        title="اتاق فرمان من"
+        title="اتاق فرمان"
         desc={
-          <span className="report-stamp">
-            تاریخ برش: {fmtDate(todayIso(), { long: true })} · آخرین به‌روزرسانی داده: {fmtDateTime(db.updatedAt)}
-          </span>
-        }
-        actions={
           <>
-            <select
-              value={projectId}
-              onChange={(e) => {
-                setProjectId(e.target.value);
-                save("dash.project", e.target.value);
-              }}
-              aria-label="فیلتر پروژه"
-            >
-              <option value="">همه پروژه‌ها</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.id} — {p.title}
-                </option>
-              ))}
-            </select>
-            <select
-              value={owner}
-              onChange={(e) => {
-                setOwner(e.target.value);
-                save("dash.owner", e.target.value);
-              }}
-              aria-label="فیلتر مسئول"
-            >
-              <option value="">همه مسئولان</option>
-              {people.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
+            {fmtDate(today, { long: true })} · آخرین بازبینی: {settings?.lastReviewAt ? fmtDateTime(settings.lastReviewAt) : "هنوز ثبت نشده"} · همه موارد از رکوردهای ثبت‌شده محاسبه می‌شوند.
           </>
         }
+        actions={
+          <Button variant="primary" onClick={() => run({ type: "markReviewed" }, { okText: "بازبینی ثبت شد؛ تغییرات بعدی از همین لحظه شمرده می‌شوند" })} data-testid="mark-reviewed">
+            <Eye size={15} /> بازبینی انجام شد
+          </Button>
+        }
       />
-
-      {isEmpty && (
-        <Card title="شروع کار" className="mb">
-          <ol className="start-steps">
-            <li>
-              در <Link href="/settings">تنظیمات</Link> نام خود و اعضای تیم را ثبت کنید.
-            </li>
-            <li>
-              اولین <Link href="/projects?tab=clients">مجموعه / فرصت همکاری</Link> را بسازید؛ فقط نام اجباری است.
-            </li>
-            <li>از کارت مجموعه، «تبدیل به پروژه» را بزنید؛ سوابق بدون ورود دوباره منتقل می‌شوند.</li>
-            <li>فایل‌ها را از Finder روی برنامه بکشید تا در پوشه پروژه ذخیره شوند.</li>
-          </ol>
-          <Button onClick={() => run({ type: "settings", patch: { mode: "demo" } })}>دیدن نمونه نمایشی (پیگیر، رویان و یک پروژه فرضی)</Button>
-        </Card>
+      {nothing && (
+        <div className="card onboarding">
+          <h3>شروع با یک جمله</h3>
+          <p>اولین طرح، اقدام یا گزارش را با «ثبت سریع» وارد کنید. فقط عنوان کافی است؛ بقیه را SNP از متن پیشنهاد می‌دهد و شما تأیید می‌کنید.</p>
+          <Button variant="primary" onClick={() => openCapture()}>
+            <Zap size={15} /> ثبت سریع
+          </Button>
+        </div>
       )}
-
-      {!isEmpty && <ManagerOverview projectId={projectId || undefined} owner={owner || undefined} />}
-
-      <div className="stat-row">
-        {CARDS.map((c) => {
-          const n = lists[c.key].length;
-          return (
-            <button
-              key={c.key}
-              className={`stat ${n && c.tone ? c.tone : ""} ${sel === c.key ? "active" : ""}`}
-              onClick={() => {
-                setSel(c.key);
-                save("dash.card", c.key);
-              }}
-              title={c.desc}
-              aria-pressed={sel === c.key}
-            >
-              <span className="label">{c.label}</span>
-              <span className="value">{faDigits(n)}</span>
-            </button>
-          );
-        })}
+      <div className="metrics">
+        <Metric label="عقب‌افتاده" value={cc.overdue.length} rule="اقدام، نقطه عطف، تصمیم یا موعد مالی باز که موعد ثبت‌شده‌اش گذشته" href="#overdue" tone={cc.overdue.length ? "bad" : "ok"} />
+        <Metric label="تصمیم لازم" value={cc.decisions.length} rule="تصمیم‌های «پیشنهاد»، «در انتظار تصمیم» یا «نیازمند اصلاح»" href="#decisions" />
+        <Metric label="منتظر دیگران" value={cc.waiting.length} rule="اقدام‌های منتظر، نقاط عطف منتظر پذیرش و موانع باز" href="#waiting" />
+        <Metric label="مانع باز" value={cc.blockers.length} rule="ریسک‌های نوع «مانع» که بسته نشده‌اند" href="#blockers" tone={cc.blockers.length ? "bad" : "ok"} />
+        <Metric label="پروژه راکد" value={cc.stale.length} rule={`پروژه فعال بدون رویداد مهم یا تغییر وضعیت/مرحله/موعد در ${faDigits(settings?.staleDays || 14)} روز گذشته`} href="#stale" />
+        <Metric label="موعد مالی ۱۴ روز" value={cc.finance.length} rule="سررسید صورتحساب با مانده، مطالبه، تعهد پرداخت، تمدید و پایان قرارداد" href="#finance" />
+        <Metric label="تغییر از بازبینی" value={cc.changes.total} rule="رویدادهای ثبت‌شده در سوابق پس از آخرین «بازبینی انجام شد»" href="#changes" tone="muted" />
       </div>
 
-      <div className="grid grid-2">
-        <Card title={CARDS.find((c) => c.key === sel)!.label}>
-          <p className="muted small" style={{ marginTop: -6 }}>{CARDS.find((c) => c.key === sel)!.desc}</p>
-          {list.length === 0 ? (
-            <Empty text="موردی نیست." />
-          ) : (
-            <ul className="alert-list">
-              {list.map((x, i) => (
-                <li key={x.collection + x.rec.id + i}>
-                  <span className="tag">{ENTITIES[x.collection as CollectionKey].single}</span>
-                  <div className="t">
-                    <button className="rec-link" onClick={() => open(x)}>
-                      {recTitle(x.collection as CollectionKey, x.rec)}
-                    </button>
-                    <div className="muted small row gap wrap">
-                      <span className="mono">{x.rec.id}</span>
-                      {x.rec.projectId && <RecLink collection="projects" id={x.rec.projectId} short />}
-                      {x.collection === "tasks" && (
-                        <>
-                          <DueText due={x.rec.due} status={x.rec.status} />
-                          <span>{x.rec.owner || "مسئول تعیین نشده"}</span>
-                        </>
-                      )}
-                      {x.collection === "invoices" && (
-                        <span className="num">مانده {fmtMoney(invoiceBalance(db, x.rec), x.rec.currency as Currency, settings?.irrUnit)}</span>
-                      )}
-                      {x.note && <span>{x.note}</span>}
-                    </div>
-                    {sel === "decisions" && <DecideButtons collection={x.collection as CollectionKey} rec={x.rec} />}
-                    {sel === "blockers" && x.collection === "risks" && <ResolveBlockerButton rec={x.rec} />}
-                  </div>
-                  {x.rec.status && <Badge value={x.rec.status} />}
-                </li>
-              ))}
-            </ul>
+      <div className="grid grid-2 cc-grid">
+        <Section title="اولویت‌های امروز" count={cc.priorities.length} empty="اولویت فوری ثبت‌شده‌ای نیست." id="priorities">
+          {cc.priorities.map((p) =>
+            p.collection === "actions" ? <ActionRow key={p.rec.id} a={p.rec} why={p.why} /> : <RecRow key={p.rec.id} collection={p.collection} r={p.rec} label={p.label} extra={<span className="why small">{p.why}</span>} date={p.rec.neededBy || p.rec.due} />,
           )}
-        </Card>
+        </Section>
 
-        <Card
-          title="تغییرات مهم از گزارش قبل"
-          action={
-            <Button size="sm" variant="ghost" onClick={() => run({ type: "settings", patch: { lastReportAt: new Date().toISOString() } }, { okText: "نقطه گزارش جدید ثبت شد" })}>
-              علامت «دیده شد»
-            </Button>
-          }
-        >
-          <p className="muted small">
-            از {settings?.lastReportAt ? fmtDateTime(settings.lastReportAt) : "هفت روز گذشته"} تاکنون: ایجاد رکورد، عبور مرحله، ابطال و بایگانی.
-          </p>
-          {a.changes.length === 0 ? (
-            <Empty text="تغییر مهمی ثبت نشده." />
-          ) : (
-            <ul className="alert-list">
-              {a.changes.map((e) => (
-                <li key={e.id}>
-                  <div className="t">
-                    {e.recordId && e.collection !== "settings" && e.collection !== "system" ? (
-                      <button
-                        className="rec-link"
-                        onClick={() => (e.collection === "projects" ? router.push(`/projects/${e.recordId}`) : openRecord(e.collection as CollectionKey, e.recordId!))}
-                      >
-                        {e.summary}
-                      </button>
-                    ) : (
-                      e.summary
-                    )}
-                    <div className="muted small">
-                      {fmtDateTime(e.at)} · {e.by}
-                      {e.reason ? ` · دلیل: ${e.reason}` : ""}
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
+        <Section title="تغییرات از آخرین بازبینی" count={cc.changes.total} empty="از آخرین بازبینی تغییری ثبت نشده." id="changes">
+          {cc.changes.groups.map((g) => (
+            <details key={g.projectId || "company"} className="change-group" open={cc.changes.groups.length <= 3}>
+              <summary>
+                {g.projectId ? <ProjectChip id={g.projectId} /> : <span className="chip-proj company">سطح شرکت</span>} <span className="muted small">{faDigits(g.events.length)} تغییر</span>
+              </summary>
+              <ul className="change-lines small">
+                {g.lines.slice(0, 15).map((l, i) => (
+                  <li key={i}>{l}</li>
+                ))}
+                {g.lines.length > 15 && <li className="muted">و {faDigits(g.lines.length - 15)} مورد دیگر</li>}
+              </ul>
+            </details>
+          ))}
+        </Section>
+
+        <Section title="عقب‌افتاده‌ها" count={cc.overdue.length} id="overdue" tone={cc.overdue.length ? "bad" : undefined} empty="چیزی از موعدش عقب نیست.">
+          {cc.overdue.map((o) =>
+            o.collection === "actions" ? <ActionRow key={o.rec.id} a={o.rec} /> : <RecRow key={o.collection + o.rec.id} collection={o.collection} r={o.rec} label={o.label} date={o.date} extra={<Badge value={o.kind} tone="muted" />} />,
           )}
-        </Card>
+        </Section>
+
+        <Section title="تصمیم‌های لازم" count={cc.decisions.length} id="decisions" empty="تصمیمی منتظر شما نیست.">
+          {cc.decisions.map((d) => (
+            <div key={d.id} className="rec-row" role="button" tabIndex={0} onClick={() => openRecord("decisions", d.id)}>
+              <span className="tag">{d.kind || "تصمیم"}</span>
+              <span className="grow">{d.subject}</span>
+              <Badge value={d.status} />
+              <ProjectChip id={d.projectId} />
+              <span className={`small ${d.neededBy && d.neededBy < today ? "late" : ""}`}>{d.neededBy ? `تا ${fmtDate(d.neededBy)}` : "بدون مهلت"}</span>
+              <Button
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  run({ type: "decide", id: d.id, baseVersion: d.version, status: "مصوب" }, { okText: "تصویب شد" });
+                }}
+              >
+                تصویب
+              </Button>
+            </div>
+          ))}
+        </Section>
+
+        <Section title="منتظر چه کسی" count={cc.waiting.length} id="waiting" empty="منتظر کسی نیستیم.">
+          {cc.waiting.map((w) => (
+            <RecRow
+              key={w.collection + w.rec.id}
+              collection={w.collection}
+              r={w.rec}
+              label={w.rec.title || w.rec.description}
+              extra={
+                <span className="small waiting-party" title={w.rule}>
+                  <strong>{w.party}</strong> · {fmtDays(w.days)}
+                </span>
+              }
+            />
+          ))}
+        </Section>
+
+        <Section title="موانع باز" count={cc.blockers.length} id="blockers" tone={cc.blockers.length ? "bad" : undefined} empty="مانع بازی ثبت نشده.">
+          {cc.blockers.map((k) => (
+            <RecRow key={k.id} collection="risks" r={k} label={k.description} extra={<span className="small">{k.owner || "مالک نامعلوم"} · {(k.blockedActions || []).length ? `${faDigits(k.blockedActions.length)} اقدام متوقف` : "بدون اقدام متوقف"}</span>} date={k.startedAt} />
+          ))}
+        </Section>
+
+        <Section title="گزارش‌های انجام، منتظر تأیید شما" count={cc.reported.length} empty="گزارش انجامِ تأییدنشده‌ای نیست.">
+          {cc.reported.map((a) => (
+            <ActionRow key={a.id} a={a} />
+          ))}
+        </Section>
+
+        <Section title="پروژه‌های راکد" count={cc.stale.length} id="stale" empty="همه پروژه‌های فعال اخیراً تغییر معنادار داشته‌اند.">
+          {cc.stale.map((s) => (
+            <div key={s.p.id} className="rec-row">
+              <Link className="grow" href={`/portfolio/${s.p.id}`}>
+                {s.p.title}
+              </Link>
+              <span className="small muted" title={s.freshness.rule}>
+                {s.freshness.last ? `آخرین تغییر معنادار ${fmtDate(s.freshness.last)} (${faDigits(s.freshness.days!)} روز)` : "هیچ رویداد یا تغییر معناداری"}
+              </span>
+            </div>
+          ))}
+        </Section>
+
+        <Section title="موعدهای مالی (۱۴ روز آینده و گذشته)" count={cc.finance.length} id="finance" empty="موعد مالی نزدیکی نیست.">
+          {cc.finance.map((f) => (
+            <RecRow key={f.collection + f.rec.id + f.label} collection={f.collection} r={f.rec} label={f.label} date={f.date} extra={<Badge value={f.kind} tone="muted" />} />
+          ))}
+        </Section>
+
+        <Section title="پیش رو (۷ روز)" count={cc.upcoming.length} empty="موعدی در هفت روز آینده نیست.">
+          {cc.upcoming.map((u) => (u.collection === "actions" ? <ActionRow key={u.rec.id} a={u.rec} /> : <RecRow key={u.collection + u.rec.id} collection={u.collection} r={u.rec} label={u.label} date={u.date} />))}
+        </Section>
+
+        <Section title="جلسات پیش رو" count={cc.meetings.length} empty="جلسه‌ای در هفت روز آینده ثبت نشده.">
+          {cc.meetings.map((m) => (
+            <RecRow key={m.id} collection="events" r={m} date={m.eventDate} />
+          ))}
+        </Section>
+
+        <Section title="اقدام‌های بدون مسئول" count={cc.unknownOwner.length} empty="همه اقدام‌های باز مسئول دارند.">
+          {cc.unknownOwner.slice(0, 15).map((a) => (
+            <ActionRow key={a.id} a={a} />
+          ))}
+        </Section>
       </div>
-    </>
+    </div>
   );
 }

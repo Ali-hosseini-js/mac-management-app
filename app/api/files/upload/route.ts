@@ -21,7 +21,7 @@ export async function PUT(req: Request) {
   const docId = q.get("docId") || undefined;
   const rawName = q.get("name") || "";
   const fileName = safeName(rawName);
-  if (!opId || !projectId || !rawName) return NextResponse.json({ ok: false, error: "اطلاعات بارگذاری ناقص است." }, { status: 400 });
+  if (!opId || !rawName) return NextResponse.json({ ok: false, error: "اطلاعات بارگذاری ناقص است." }, { status: 400 });
   if (blockedType(fileName)) {
     return NextResponse.json({ ok: false, code: "invalid", error: "ذخیره فایل اجرایی یا نصبی مجاز نیست." }, { status: 422 });
   }
@@ -58,16 +58,17 @@ export async function PUT(req: Request) {
   const res = await mutate(opId, (db, now) =>
     addDocVersion(db, now, {
       docId,
-      projectId,
+      projectId: projectId || undefined,
       title: q.get("title") || fileName.replace(/\.[^.]+$/, ""),
-      category: q.get("category") || undefined,
+      kind: q.get("kind") || undefined,
+      confidentiality: q.get("confidentiality") || undefined,
       note: q.get("note") || undefined,
       fileName,
       size,
       mime: req.headers.get("content-type") || "application/octet-stream",
       sha256,
       place: (id, v) => {
-        const rel = path.join(projectId, id, `v${v}-${fileName}`);
+        const rel = path.join(projectId || "company", id, `v${v}-${fileName}`);
         const abs = path.join(FILES_DIR, rel);
         fs.mkdirSync(path.dirname(abs), { recursive: true });
         fs.renameSync(tmp, abs);

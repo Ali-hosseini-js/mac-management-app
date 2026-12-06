@@ -3,129 +3,27 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2, FolderOpen, ExternalLink, Download, GripVertical, Upload, FileText } from "lucide-react";
 import { ENTITIES, FIELD_MAP, type CollectionKey } from "@/lib/schema";
-import type { Allocation, AuditEvent, DocVersion, MeetingItem, Rec } from "@/lib/types";
+import type { Allocation, AuditEvent, DocVersion, Rec } from "@/lib/types";
 import { fmtBytes, fmtDate, fmtDateTime, fmtMoney, moneyToInput, parseMoneyInput, faDigits, type Currency } from "@/lib/format";
 import { allocatedToInvoice, allocatedToTarget, invoiceTotal, isIssued, isVoid } from "@/lib/calc";
 import { useStore, api } from "./store";
 import { Badge, Button, Empty } from "./ui";
-import { JalaliDateInput, PersonInput } from "./inputs";
 import { RecLink } from "./display";
 
-/* ---------------- اقدام‌ها و تصمیم‌های صورت‌جلسه ---------------- */
-const newKey = () => Math.random().toString(36).slice(2, 10);
-
-/**
- * ردیف‌های اقدام و تصمیم؛ هم در فرم صورت‌جلسه جدید و هم در پنجره صورت‌جلسه ثبت‌شده.
- * Enter در شرح، ردیف بعدی از همان نوع را باز می‌کند تا فرم زودتر از موعد ذخیره نشود.
- */
-export function MeetingItemsEditor({ items, onChange }: { items: MeetingItem[]; onChange: (next: MeetingItem[]) => void }) {
-  const [focusKey, setFocusKey] = useState<string | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (focusKey) box.current?.querySelector<HTMLInputElement>(`input[data-key="${focusKey}"]`)?.focus();
-  }, [focusKey]);
-  const set = (i: number, patch: Partial<MeetingItem>) => onChange(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-  const add = (kind: MeetingItem["kind"]) => {
-    const key = newKey();
-    onChange([...items, { key, kind, text: "", side: "تیم" }]);
-    setFocusKey(key);
-  };
-  return (
-    <div ref={box}>
-      {items.length > 0 && (
-        <div className="items">
-          {items.map((it, i) => (
-            <div key={it.key} className="item-row">
-              <Badge value={it.kind === "task" ? "اقدام" : "تصمیم"} tone={it.kind === "task" ? "info" : "accent"} />
-              {it.createdRef ? (
-                <div className="item-created">
-                  <span>{it.text}</span>
-                  <RecLink collection={it.kind === "task" ? "tasks" : "decisions"} id={it.createdRef} short />
-                </div>
-              ) : (
-                <>
-                  <input
-                    className="grow"
-                    placeholder={it.kind === "task" ? "شرح اقدام" : "متن تصمیم"}
-                    value={it.text}
-                    data-key={it.key}
-                    onChange={(e) => set(i, { text: e.target.value })}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
-                        e.preventDefault();
-                        if (it.text.trim()) add(it.kind);
-                      }
-                    }}
-                    aria-label={it.kind === "task" ? "شرح اقدام" : "متن تصمیم"}
-                  />
-                  {it.kind === "task" && (
-                    <>
-                      <select value={it.side || "تیم"} onChange={(e) => set(i, { side: e.target.value })} aria-label="طرف اقدام">
-                        <option>تیم</option>
-                        <option>مشتری</option>
-                      </select>
-                      <div className="w-140">
-                        <PersonInput id={`mi-${it.key}`} value={it.owner} placeholder="مسئول" onChange={(v) => set(i, { owner: v })} />
-                      </div>
-                      <div className="w-150">
-                        <JalaliDateInput value={it.due} onChange={(v) => set(i, { due: v || undefined })} />
-                      </div>
-                    </>
-                  )}
-                  <button type="button" className="icon-btn" aria-label="حذف ردیف" onClick={() => onChange(items.filter((_, j) => j !== i))}>
-                    <Trash2 size={15} />
-                  </button>
-                </>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="row gap">
-        <Button size="sm" type="button" onClick={() => add("task")}>
-          <Plus size={14} /> اقدام
-        </Button>
-        <Button size="sm" type="button" onClick={() => add("decision")}>
-          <Plus size={14} /> تصمیم
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-export function MeetingItems({ meeting }: { meeting: Rec }) {
-  const { run } = useStore();
-  const [items, setItems] = useState<MeetingItem[]>(() => meeting.items || []);
-  const [dirty, setDirty] = useState(false);
-  const save = async () => {
-    const res = await run({ type: "meetingItems", id: meeting.id, baseVersion: meeting.version, items }, { okText: "اقدام‌ها و تصمیم‌ها ثبت شد" });
-    if (res.ok) {
-      const m = res.records!.find((r) => r.collection === "meetings")?.record;
-      if (m) setItems(m.items || []);
-      setDirty(false);
-    }
-  };
+/* ---------------- ردیف‌های صورت‌جلسه نسخه ۱ (فقط‌خواندنی) ---------------- */
+export function EventItems({ ev }: { ev: Rec }) {
+  const items: { key: string; kind: string; text: string; createdRef?: string }[] = ev.items || [];
+  if (!items.length) return null;
   return (
     <div className="sub-block">
-      <h4>اقدام هر طرف و تصمیم‌های این جلسه</h4>
-      <p className="muted small">
-        هر ردیف یک بار به «کار» یا «تصمیم پیشنهادی» تبدیل می‌شود. ثبت دوباره همین صورت‌جلسه، رکورد تکراری نمی‌سازد. تصمیم تا مصوب نشود، «پیشنهاد» است.
-      </p>
-      {items.length === 0 && <p className="muted small">هنوز موردی ثبت نشده.</p>}
-      <MeetingItemsEditor
-        items={items}
-        onChange={(next) => {
-          setItems(next);
-          setDirty(true);
-        }}
-      />
-      {dirty && (
-        <div className="row gap" style={{ marginTop: 6 }}>
-          <Button size="sm" variant="primary" onClick={save}>
-            ثبت و ساخت رکوردها
-          </Button>
+      <h4>اقدام‌ها و تصمیم‌های این جلسه</h4>
+      {items.map((it) => (
+        <div key={it.key} className="small row gap">
+          <Badge value={it.kind === "task" ? "اقدام" : "تصمیم"} tone="info" />
+          <span className="grow">{it.text}</span>
+          {it.createdRef && <RecLink collection={it.kind === "task" ? "actions" : "decisions"} id={it.createdRef} short />}
         </div>
-      )}
+      ))}
     </div>
   );
 }
@@ -300,7 +198,7 @@ export function DocVersions({ doc }: { doc: Rec }) {
     if (!list.length) return;
     setBusy(true);
     for (const f of list.slice(0, 1)) {
-      const res = await upload(f, { projectId: doc.projectId!, docId: doc.id });
+      const res = await upload(f, { projectId: doc.projectId, docId: doc.id });
       if (res.ok) toast("ok", `نسخه جدید «${f.name}» ذخیره شد`);
       else toast(res.code === "duplicate" ? "info" : "error", res.error || "ذخیره نشد");
     }
@@ -381,6 +279,14 @@ export function fieldLabel(collection: string, key: string) {
     gateChecks: "شرط‌های عبور",
     allocations: "تخصیص‌ها",
     items: "موارد صورت‌جلسه",
+    legacy: "سوابق نسخه ۱",
+    sourceIds: "منابع",
+    importId: "دسته ورود",
+    completedAt: "زمان انجام",
+    origin: "منشأ",
+    eventId: "رویداد",
+    text: "متن منبع",
+    sha256: "اثر محتوا",
     versions: "نسخه‌های فایل",
     voidReason: "دلیل ابطال",
     supersededBy: "جایگزین‌شده با",

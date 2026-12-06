@@ -1,4 +1,6 @@
-// تعریف موجودیت‌ها: هر فهرست، فرم و جزئیات رکورد از روی همین تعریف ساخته می‌شود.
+// SNP 2 — مدل داده سیستم‌عامل مدیریتی مدیرعامل.
+// هر فهرست، فرم و جزئیات رکورد از روی همین تعریف ساخته می‌شود.
+// اصل: ایجاد پروژه و اقدام فقط با عنوان؛ هر مقدار نامعلوم «تعیین‌نشده» می‌ماند و حدس زده نمی‌شود.
 
 export type FieldType =
   | "text"
@@ -29,14 +31,10 @@ export interface FieldDef {
   /** پس از ثبت اولیه فقط با ذکر دلیل قابل تغییر است (مثل موعد مبنا) */
   guarded?: boolean;
   hideInForm?: boolean;
-  /** متن ذخیره می‌شود، ولی ورودی شناسه رکوردهای همان پروژه را پیشنهاد می‌دهد و نمایش پیوند است */
+  /** متن ذخیره می‌شود، ولی ورودی شناسه رکوردهای همان پروژه را پیشنهاد می‌دهد */
   idRef?: boolean;
-}
-
-/** یافتن نوع رکورد از پیشوند شناسه (مثل TK-0001 یا TK-D001) */
-export function collectionOfId(id: string): CollectionKey | undefined {
-  const prefix = String(id || "").split("-")[0];
-  return (Object.values(ENTITIES).find((e) => e.prefix === prefix) || undefined)?.key;
+  /** گزینه‌ها از تنظیمات خوانده می‌شوند (انواع پروژه = کلیدهای چرخه عمر) */
+  dynamic?: "projectTypes";
 }
 
 export interface EntityDef {
@@ -44,8 +42,13 @@ export interface EntityDef {
   label: string;
   single: string;
   prefix: string;
+  /** پیشوندهای شناسه نسخه ۱ که پس از مهاجرت در همین مجموعه‌اند */
+  legacyPrefixes?: string[];
   titleField: string;
+  /** پیوند به پروژه پشتیبانی می‌شود */
   project: boolean;
+  /** پیوند به پروژه اجباری است (مثلاً نقطه عطف) */
+  projectRequired?: boolean;
   statusField?: string;
   dateField?: string;
   finance?: boolean;
@@ -56,20 +59,15 @@ export interface EntityDef {
 }
 
 export const COLLECTIONS = [
-  "clients",
+  "objectives",
   "projects",
-  "problems",
-  "requirements",
-  "fitgaps",
-  "demos",
-  "deliverables",
-  "tasks",
-  "meetings",
+  "organizations",
+  "contacts",
+  "actions",
+  "milestones",
+  "events",
   "decisions",
-  "approvals",
-  "changes",
   "risks",
-  "tests",
   "contracts",
   "billing",
   "budgets",
@@ -79,419 +77,304 @@ export const COLLECTIONS = [
   "receipts",
   "payments",
   "renewals",
-  "tickets",
-  "documents",
+  "sources",
+  "imports",
+  "references",
 ] as const;
 export type CollectionKey = (typeof COLLECTIONS)[number];
 
 /* ---------- گزینه‌های مشترک ---------- */
 
 export const UNSET = "تعیین‌نشده";
+export const UNKNOWN = "نامعلوم";
+export const NOT_APPLICABLE = "موضوعیت ندارد";
 
-export const STAGES = [
-  {
-    key: "opportunity",
-    label: "فرصت و معرفی",
-    work: "شناخت اولیه و معرفی روش",
-    output: "کارت فرصت و اقدام بعدی",
-    gate: ["صاحب پیگیری مشخص است", "هدف گفت‌وگو مشخص است"],
-  },
+export interface StageDef {
+  key: string;
+  label: string;
+  /** شرط‌های عبور؛ خالی یعنی عبور آزاد */
+  gate: string[];
+}
+
+/** مراحل تجاری (همان دروازه‌های نسخه ۱ برای پروژه‌های تجاری حفظ شده‌اند) */
+export const COMMERCIAL_STAGES: StageDef[] = [
+  { key: "opportunity", label: "فرصت و معرفی", gate: ["صاحب پیگیری مشخص است", "هدف گفت‌وگو مشخص است"] },
   {
     key: "discovery",
     label: "شناخت و طراحی",
-    work: "مصاحبه، فرایند، نمونه داده و اولویت",
-    output: "بسته شناخت",
-    gate: [
-      "مسئله‌ها توسط مشتری تأیید شده‌اند",
-      "اولویت‌ها تأیید شده‌اند",
-      "محدودیت‌ها تأیید شده‌اند",
-      "تأیید هزینه اجرا (تصمیم مستقل)",
-      "مجوز داده برای اجرا (تصمیم مستقل)",
-    ],
+    gate: ["مسئله‌ها توسط مشتری تأیید شده‌اند", "اولویت‌ها تأیید شده‌اند", "محدودیت‌ها تأیید شده‌اند", "تأیید هزینه اجرا (تصمیم مستقل)", "مجوز داده برای اجرا (تصمیم مستقل)"],
   },
-  {
-    key: "execution",
-    label: "اجرا",
-    work: "اتصال، مدل، تحلیل و خروجی منتخب",
-    output: "نسخه‌های قابل بررسی",
-    gate: ["آزمون بسته‌های کاری انجام شده", "بسته کاری توسط مشتری پذیرفته شده"],
-  },
-  {
-    key: "deployment",
-    label: "استقرار، آزمون و آموزش",
-    work: "محیط، تطبیق مرجع و انتقال",
-    output: "صورت‌جلسه تحویل",
-    gate: ["صورت‌جلسه تحویل ثبت شده", "پذیرش توسط فرد مجاز مشتری"],
-  },
-  {
-    key: "support",
-    label: "پشتیبانی و توسعه",
-    work: "رسیدگی، پایش و تغییر مستقل",
-    output: "سابقه خدمت و نقشه توسعه",
-    gate: ["توافق هر توسعه جدید ثبت شده"],
-  },
-  {
-    key: "closure",
-    label: "اختتام / توقف",
-    work: "تعیین تکلیف کار، مالی و دسترسی",
-    output: "گزارش اختتام",
-    gate: ["تعهدات باز تعیین تکلیف شده", "وضعیت مالی تعیین تکلیف شده", "دسترسی‌ها تعیین تکلیف شده"],
-  },
-] as const;
-export type StageKey = (typeof STAGES)[number]["key"];
-export const STAGE_LABELS = STAGES.map((s) => s.label);
-export const stageLabel = (k?: string) => STAGES.find((s) => s.key === k)?.label || UNSET;
-
-export const DISCOVERY_STEPS = [
-  { title: "نیازسنجی درون‌سازمانی", output: "صورت‌جلسه نیازها و اولویت‌ها" },
-  { title: "بررسی وضع موجود", output: "نقشه سامانه‌ها و منابع داده" },
-  { title: "ارزیابی نمونه مجاز", output: "گزارش کیفیت و امکان تحلیل" },
-  { title: "تعریف شاخص‌ها", output: "شناسنامه شاخص و محدودیت تفسیر" },
-  { title: "طراحی مدل و اتصال", output: "مدل پیشنهادی و مسیر دریافت" },
-  { title: "نمونه اولیه", output: "طرح صفحات یا دموی محدود" },
-  { title: "نقشه اجرا و برآورد", output: "دامنه، پیش‌نیاز، زمان و هزینه" },
+  { key: "execution", label: "اجرا", gate: ["آزمون بسته‌های کاری انجام شده", "بسته کاری توسط مشتری پذیرفته شده"] },
+  { key: "deployment", label: "استقرار، آزمون و آموزش", gate: ["صورت‌جلسه تحویل ثبت شده", "پذیرش توسط فرد مجاز مشتری"] },
+  { key: "support", label: "پشتیبانی و توسعه", gate: ["توافق هر توسعه جدید ثبت شده"] },
+  { key: "closure", label: "اختتام / توقف", gate: [] },
 ];
-export const STEP_STATUS = ["انجام‌نشده", "در حال انجام", "انجام‌شده"] as const;
 
-export const PROJECT_STATUS = ["فعال", "منتظر مشتری", "منتظر تیم", "متوقف", "لغوشده", "مختومه"];
-export const HEALTH = ["خوب", "نیازمند توجه", "بحرانی", "نامعلوم"];
-export const HEALTH_DIMS = [
-  { key: "healthTime", label: "زمان" },
-  { key: "healthScope", label: "دامنه" },
-  { key: "healthData", label: "داده" },
-  { key: "healthFinance", label: "مالی" },
-];
+export const PROJECT_TYPES = ["تجاری", "نهادی و انجمنی", "پژوهشی", "داخلی شرکت", "سایر"] as const;
+
+/** چرخه عمر پیش‌فرض هر نوع پروژه؛ در تنظیمات قابل تغییر است */
+export const DEFAULT_LIFECYCLES: Record<string, StageDef[]> = {
+  تجاری: COMMERCIAL_STAGES,
+  "نهادی و انجمنی": [
+    { key: "idea", label: "ایده و هدف", gate: [] },
+    { key: "drafting", label: "تدوین و هماهنگی", gate: [] },
+    { key: "advocacy", label: "رایزنی و پیگیری", gate: [] },
+    { key: "running", label: "اجرا", gate: [] },
+    { key: "stabilize", label: "تثبیت", gate: [] },
+    { key: "closure", label: "اختتام / توقف", gate: [] },
+  ],
+  پژوهشی: [
+    { key: "framing", label: "تعریف مسئله", gate: [] },
+    { key: "design", label: "طراحی", gate: [] },
+    { key: "running", label: "اجرا", gate: [] },
+    { key: "analysis", label: "تحلیل", gate: [] },
+    { key: "transfer", label: "انتشار و انتقال", gate: [] },
+    { key: "closure", label: "اختتام / توقف", gate: [] },
+  ],
+  "داخلی شرکت": [
+    { key: "idea", label: "ایده", gate: [] },
+    { key: "planning", label: "برنامه‌ریزی", gate: [] },
+    { key: "running", label: "اجرا", gate: [] },
+    { key: "stabilize", label: "تثبیت", gate: [] },
+    { key: "closure", label: "اختتام / توقف", gate: [] },
+  ],
+  سایر: [
+    { key: "start", label: "شروع", gate: [] },
+    { key: "running", label: "اجرا", gate: [] },
+    { key: "closure", label: "اختتام / توقف", gate: [] },
+  ],
+};
+
+export const PROJECT_LEVELS = ["طرح", "پروژه", "زیرپروژه", "جریان کاری"] as const;
+export const PROJECT_STATUS = ["فعال", "منتظر دیگران", "متوقف", "مختومه", "لغوشده"];
 export const PRIORITY = ["بالا", "متوسط", "پایین", UNSET];
-export const TASK_STATUS = [
-  "آماده‌سازی",
-  "آماده اجرا",
-  "در حال انجام",
-  "مسدود",
-  "در بررسی",
-  "انجام‌شده",
-  "لغوشده",
-];
-export const TASK_OPEN = ["آماده‌سازی", "آماده اجرا", "در حال انجام", "مسدود", "در بررسی"];
-export const SIDE = ["تیم", "مشتری"];
-export const KNOWLEDGE_STATE = ["پیشنهاد", "فرضیه", "تصمیم مصوب", "اجرای واقعی", "پذیرفته‌شده"];
-export const APPROVAL_STATUS = ["درخواست‌شده", "تأیید", "رد", "نیازمند اصلاح", "پس‌گرفته‌شده"];
-export const DECISION_STATUS = ["پیشنهاد", "مصوب", "جایگزین‌شده", "لغوشده"];
-export const INDUSTRIES = ["دامپزشکی", "تولید دارو و واکسن", "زنجیره تولید گوشت مرغ", "سایر"];
+
+export const ACTION_STATUS = ["باز", "در حال انجام", "منتظر دیگران", "مسدود", "گزارش انجام", "انجام‌شده", "لغوشده"];
+/** «گزارش انجام» یعنی تیم گزارش داده ولی بنیان‌گذار هنوز تأیید نکرده؛ پس هنوز باز است */
+export const ACTION_OPEN = ["باز", "در حال انجام", "منتظر دیگران", "مسدود", "گزارش انجام"];
+export const ACTION_KINDS = ["اقدام", "پیگیری", "پشتیبانی", "تمدید", "یادآوری"];
+
+export const MILESTONE_STATUS = ["برنامه‌ریزی", "در حال انجام", "گزارش تکمیل", "در انتظار پذیرش", "پذیرفته‌شده", "ردشده", "لغوشده"];
+export const MILESTONE_ACCEPTED = "پذیرفته‌شده";
+
+export const DECISION_KINDS = ["تصمیم", "تأیید", "تغییر دامنه"];
+export const DECISION_STATUS = ["پیشنهاد", "در انتظار تصمیم", "مصوب", "رد", "نیازمند اصلاح", "پس‌گرفته‌شده", "جایگزین‌شده", "لغوشده"];
+/** وضعیت‌هایی که هنوز تصمیم بنیان‌گذار را می‌خواهند */
+export const DECISION_PENDING = ["پیشنهاد", "در انتظار تصمیم", "نیازمند اصلاح"];
+
+export const EVENT_KINDS = ["جلسه", "گزارش", "رویداد", "تماس", "یادداشت", "پیام"];
+export const ORG_KINDS = ["مشتری", "شریک", "نهاد / انجمن", "تأمین‌کننده", "سرمایه‌گذار", "سایر"];
+export const RELATIONSHIP_STAGES = ["شناسایی", "معرفی اولیه", "گفت‌وگوی شناخت", "پیشنهاد همکاری", "مذاکره", "تبدیل به پروژه", "رابطه جاری", "عدم ادامه"];
+export const CONFIDENTIALITY = ["عادی", "داخلی", "محرمانه"];
+export const SOURCE_KINDS = ["فایل", "یادداشت", "متن چسبانده", "خروجی تلگرام", "خلاصه ChatGPT", "فایل پوشه محلی", "پیوند"];
+export const REFERENCE_KINDS = ["مسئله", "نیازمندی و شاخص", "تطبیق با هسته", "دمو", "آزمون و پذیرش"];
 
 export const ENTITIES: Record<CollectionKey, EntityDef> = {
-  clients: {
-    key: "clients",
-    label: "مجموعه‌ها و فرصت‌ها",
-    single: "مجموعه / فرصت",
-    prefix: "CL",
-    titleField: "name",
+  objectives: {
+    key: "objectives",
+    label: "اهداف و اولویت‌ها",
+    single: "هدف",
+    prefix: "OB",
+    titleField: "title",
     project: false,
-    statusField: "negotiationStage",
-    empty: "هنوز مجموعه‌ای ثبت نشده. با «مجموعه جدید» اولین کارت فرصت را بسازید؛ فقط نام اجباری است.",
+    statusField: "status",
+    dateField: "targetDate",
+    empty: "هدف شرکت را با یک عنوان ثبت کنید؛ پروژه‌ها و نقاط عطف بعداً به آن وصل می‌شوند.",
     fields: [
-      { key: "name", label: "نام مجموعه", type: "text", required: true, list: true },
-      { key: "industry", label: "صنعت", type: "select", options: INDUSTRIES, list: true },
-      { key: "legalName", label: "نام حقوقی طرف توافق", type: "text" },
-      {
-        key: "negotiationStage",
-        label: "مرحله مذاکره",
-        type: "select",
-        options: ["شناسایی", "معرفی اولیه", "گفت‌وگوی شناخت", "پیشنهاد همکاری", "مذاکره", "تبدیل به پروژه", "عدم ادامه"],
-        list: true,
-      },
-      { key: "owner", label: "مسئول پیگیری", type: "person", list: true },
-      { key: "nextAction", label: "اقدام بعدی", type: "text", list: true },
-      { key: "nextActionDue", label: "موعد اقدام بعدی", type: "date", list: true },
-      { key: "contactName", label: "رابط", type: "text", section: "افراد" },
-      { key: "contactRole", label: "نقش رابط", type: "text", section: "افراد" },
-      { key: "contactPhone", label: "تلفن رابط", type: "phone", section: "افراد" },
-      { key: "contactEmail", label: "ایمیل رابط", type: "email", section: "افراد" },
-      { key: "decisionMaker", label: "تصمیم‌گیر", type: "text", section: "افراد" },
-      { key: "problemOwner", label: "صاحب مسئله", type: "text", section: "افراد" },
-      { key: "source", label: "منبع آشنایی", type: "text", section: "زمینه" },
-      { key: "goal", label: "هدف ارتباط", type: "textarea", full: true, section: "زمینه" },
-      { key: "confidentiality", label: "محدودیت محرمانگی", type: "textarea", full: true, section: "زمینه" },
-      { key: "continueReason", label: "دلیل ادامه / عدم ادامه", type: "textarea", full: true, section: "زمینه" },
-      { key: "notes", label: "یادداشت", type: "textarea", full: true, section: "زمینه" },
+      { key: "title", label: "عنوان هدف", type: "text", required: true, list: true, full: true },
+      { key: "kind", label: "نوع", type: "select", options: ["هدف شرکت", "اولویت", "نتیجه کلیدی"], list: true },
+      { key: "status", label: "وضعیت", type: "select", options: ["فعال", "محقق‌شده", "کنار گذاشته", "متوقف"], list: true },
+      { key: "priority", label: "اولویت", type: "select", options: PRIORITY, list: true },
+      { key: "parentId", label: "زیرمجموعه هدف", type: "ref", ref: "objectives" },
+      { key: "owner", label: "مسئول", type: "person" },
+      { key: "horizon", label: "افق زمانی", type: "text", help: "مثلاً «پایان ۱۴۰۵» یا «سه ماه آینده»" },
+      { key: "targetDate", label: "تاریخ هدف", type: "date", list: true },
+      { key: "outcome", label: "نتیجه مورد انتظار", type: "textarea", full: true },
+      { key: "evidence", label: "شاهد تحقق", type: "textarea", full: true, help: "فقط شاهد واقعی؛ امتیاز ساختگی ثبت نمی‌شود." },
+      { key: "description", label: "توضیح", type: "textarea", full: true },
     ],
   },
   projects: {
     key: "projects",
-    label: "پروژه‌ها",
+    label: "طرح‌ها و پروژه‌ها",
     single: "پروژه",
     prefix: "PR",
     titleField: "title",
     project: false,
     statusField: "status",
-    empty: "هنوز پروژه‌ای نیست. پروژه را از کارت یک مجموعه («تبدیل به پروژه») یا مستقیم بسازید.",
+    empty: "طرح یا پروژه را فقط با عنوان بسازید؛ مشتری، قرارداد و درآمد لازم نیست.",
     fields: [
-      { key: "title", label: "عنوان پروژه", type: "text", required: true, list: true },
-      { key: "clientId", label: "مجموعه", type: "ref", ref: "clients", list: true },
-      { key: "manager", label: "مدیر پروژه", type: "person", list: true },
-      { key: "stage", label: "مرحله", type: "select", options: STAGES.map((s) => s.key), list: true, hideInForm: true },
-      { key: "status", label: "وضعیت همکاری", type: "select", options: PROJECT_STATUS, list: true },
-      { key: "nextAction", label: "اقدام بعدی", type: "text", list: true, help: "فقط وقتی پروژه کار بازی ندارد استفاده می‌شود؛ در غیر این صورت اقدام بعدی از نزدیک‌ترین کار باز خوانده می‌شود." },
-      { key: "nextActionDue", label: "موعد اقدام بعدی", type: "date" },
-      { key: "startDate", label: "تاریخ شروع", type: "date" },
-      { key: "why", label: "چرا وارد شده‌ایم؟", type: "textarea", full: true, section: "یادداشت‌ها (اختیاری)" },
-      { key: "priorityNote", label: "اولویت چیست؟", type: "textarea", full: true, section: "یادداشت‌ها (اختیاری)" },
-      { key: "approvedSoFar", label: "چه چیزی تأیید شده؟", type: "textarea", full: true, section: "یادداشت‌ها (اختیاری)" },
-      { key: "whereNow", label: "اکنون کجاییم؟", type: "textarea", full: true, section: "یادداشت‌ها (اختیاری)" },
-      { key: "nextOutput", label: "خروجی بعد چیست؟", type: "text", full: true, section: "یادداشت‌ها (اختیاری)", help: "فقط وقتی خروجی پذیرفته‌نشده‌ای ثبت نشده استفاده می‌شود." },
-      // از مرحله ۲: «منتظر چه کسی» از کارهای طرف مشتری، خروجی‌های منتظر پذیرش و مانع‌های باز خوانده می‌شود؛ مقادیر قبلی در داده و تاریخچه می‌مانند
-      { key: "waitingOn", label: "منتظر چه کسی هستیم؟ (ثبت قدیمی)", type: "select", options: ["هیچ‌کس", "مشتری", "تیم", "طرف سوم"], section: "یادداشت‌ها (اختیاری)", hideInForm: true },
-      { key: "waitingNote", label: "شرح انتظار (ثبت قدیمی)", type: "text", section: "یادداشت‌ها (اختیاری)", hideInForm: true },
-      { key: "healthTime", label: "سلامت زمان", type: "select", options: HEALTH, section: "سلامت" },
-      { key: "healthScope", label: "سلامت دامنه", type: "select", options: HEALTH, section: "سلامت" },
-      { key: "healthData", label: "سلامت داده", type: "select", options: HEALTH, section: "سلامت" },
-      { key: "healthFinance", label: "سلامت مالی", type: "select", options: HEALTH, section: "سلامت" },
-      { key: "healthReason", label: "دلیل وضعیت سلامت", type: "textarea", full: true, section: "سلامت", help: "وضعیت فقط با رنگ منتقل نشود؛ دلیل را بنویسید." },
-      { key: "weightsApproved", label: "وزن خروجی‌ها مصوب است", type: "bool", section: "سنجش پیشرفت", help: "تا وزن‌ها مصوب نشده‌اند، به‌جای درصد، تعداد خروجی‌های پذیرفته‌شده نمایش داده می‌شود." },
+      { key: "title", label: "عنوان", type: "text", required: true, list: true, full: true },
+      { key: "type", label: "نوع", type: "select", options: PROJECT_TYPES, dynamic: "projectTypes", list: true },
+      { key: "level", label: "سطح", type: "select", options: PROJECT_LEVELS },
+      { key: "parentId", label: "زیرمجموعه", type: "ref", ref: "projects", help: "برای زیرپروژه یا جریان کاری" },
+      { key: "status", label: "وضعیت", type: "select", options: PROJECT_STATUS, list: true },
+      { key: "stage", label: "مرحله", type: "text", hideInForm: true, list: true },
+      { key: "owner", label: "مسئول", type: "person", list: true },
+      { key: "objectiveIds", label: "اهداف مرتبط", type: "refs", ref: "objectives" },
+      { key: "organizationId", label: "سازمان طرف همکاری", type: "ref", ref: "organizations" },
+      { key: "startDate", label: "تاریخ شروع", type: "date", section: "جزئیات" },
+      { key: "targetDate", label: "تاریخ هدف", type: "date", section: "جزئیات" },
+      { key: "summary", label: "خلاصه و چرایی", type: "textarea", full: true, section: "جزئیات" },
+      { key: "folderPath", label: "پوشه فنی محلی (فقط پیوند)", type: "text", full: true, section: "جزئیات", help: "اسناد فنی در همان پوشه می‌مانند؛ SNP فقط پیوند را نگه می‌دارد." },
+      { key: "confidential", label: "محرمانه (در گزارش بیرونی حذف شود)", type: "bool", section: "جزئیات" },
+      { key: "weightsApproved", label: "وزن نقاط عطف مصوب است", type: "bool", section: "سنجش پیشرفت", help: "تا وزن‌ها مصوب نشده‌اند، درصد پیشرفت نمایش داده نمی‌شود." },
       { key: "weightMethod", label: "روش تعیین وزن", type: "text", section: "سنجش پیشرفت" },
     ],
   },
-  problems: {
-    key: "problems",
-    label: "مسئله‌ها",
-    single: "مسئله",
-    prefix: "PB",
-    titleField: "description",
-    project: true,
-    statusField: "state",
-    empty: "سه مسئله اصلی چیست؟ کدام تصمیم باید بهتر شود؟ اولین کارت مسئله را با بیان خود مشتری ثبت کنید.",
+  organizations: {
+    key: "organizations",
+    label: "سازمان‌ها و فرصت‌ها",
+    single: "سازمان",
+    prefix: "OR",
+    legacyPrefixes: ["CL"],
+    titleField: "name",
+    project: false,
+    statusField: "relationshipStage",
+    empty: "سازمان را با نام ثبت کنید؛ مشتری، شریک، نهاد یا تأمین‌کننده.",
     fields: [
-      { key: "description", label: "شرح مسئله (با بیان مشتری)", type: "textarea", required: true, list: true, full: true },
-      { key: "relatedDecision", label: "تصمیم مدیریتی مرتبط", type: "text", list: true },
-      { key: "state", label: "وضعیت دانش", type: "select", options: KNOWLEDGE_STATE, list: true },
-      { key: "priority", label: "اولویت", type: "select", options: PRIORITY, list: true },
-      { key: "priorityReason", label: "دلیل اولویت (ارزش، فوریت، آمادگی داده، ریسک، تلاش)", type: "textarea", full: true },
-      { key: "unit", label: "واحد و کاربر", type: "text" },
-      { key: "evidence", label: "شاهد یا نمونه واقعی", type: "textarea", full: true },
-      { key: "impact", label: "پیامد (هزینه یا تأخیر)", type: "textarea" },
-      { key: "currentMethod", label: "روش فعلی", type: "textarea" },
-      { key: "frequency", label: "تکرار و فوریت", type: "text" },
-      { key: "dataAvailable", label: "داده موجود", type: "text" },
-      { key: "ambiguities", label: "ابهام‌ها / عدد محل اختلاف", type: "textarea" },
-      { key: "dependencies", label: "وابستگی‌ها", type: "text" },
-      { key: "successCriteria", label: "معیار موفقیت", type: "textarea" },
-      { key: "outOfScope", label: "خارج از دامنه فعلی", type: "text" },
-      { key: "approver", label: "تأییدکننده", type: "person", list: true },
+      { key: "name", label: "نام", type: "text", required: true, list: true },
+      { key: "kind", label: "نوع رابطه", type: "select", options: ORG_KINDS, list: true },
+      { key: "relationshipStage", label: "مرحله رابطه / فرصت", type: "select", options: RELATIONSHIP_STAGES, list: true },
+      { key: "owner", label: "مسئول پیگیری", type: "person", list: true },
+      { key: "industry", label: "حوزه", type: "text" },
+      { key: "legalName", label: "نام حقوقی", type: "text" },
+      { key: "goal", label: "هدف رابطه", type: "textarea", full: true },
+      { key: "confidentiality", label: "محدودیت محرمانگی", type: "textarea", full: true, section: "جزئیات" },
+      { key: "continueReason", label: "دلیل ادامه / عدم ادامه", type: "textarea", full: true, section: "جزئیات" },
+      { key: "notes", label: "یادداشت", type: "textarea", full: true, section: "جزئیات" },
     ],
   },
-  requirements: {
-    key: "requirements",
-    label: "نیازمندی‌ها و شاخص‌ها",
-    single: "نیازمندی",
-    prefix: "RQ",
-    titleField: "question",
-    project: true,
-    statusField: "state",
-    empty: "هر نیاز به یک مسئله مادر و پرسش مدیریتی وصل می‌شود.",
+  contacts: {
+    key: "contacts",
+    label: "افراد",
+    single: "فرد",
+    prefix: "CN",
+    titleField: "name",
+    project: false,
+    empty: "اعضای تیم و طرف‌های بیرونی را با نام ثبت کنید. هیچ‌کس لازم نیست وارد برنامه شود.",
     fields: [
-      { key: "question", label: "پرسش مدیریتی", type: "text", required: true, list: true, full: true },
-      { key: "problemId", label: "مسئله مادر", type: "ref", ref: "problems", list: true },
-      { key: "state", label: "وضعیت", type: "select", options: KNOWLEDGE_STATE, list: true },
-      { key: "user", label: "کاربر", type: "text" },
-      { key: "expectedAction", label: "اقدام مورد انتظار", type: "text" },
-      { key: "kpiDefinition", label: "تعریف شاخص", type: "textarea", full: true, section: "شناسنامه شاخص" },
-      { key: "formula", label: "فرمول", type: "text", section: "شناسنامه شاخص" },
-      { key: "unit", label: "واحد", type: "text", section: "شناسنامه شاخص" },
-      { key: "aggregation", label: "سطح تجمیع", type: "text", section: "شناسنامه شاخص" },
-      { key: "baseDate", label: "تاریخ مبنا", type: "text", section: "شناسنامه شاخص" },
-      { key: "source", label: "منبع", type: "text", section: "شناسنامه شاخص" },
-      { key: "frequency", label: "تناوب", type: "text", section: "شناسنامه شاخص" },
-      { key: "limits", label: "محدودیت تفسیر", type: "textarea", section: "شناسنامه شاخص" },
-      { key: "referenceReport", label: "گزارش مرجع", type: "text", section: "شناسنامه شاخص" },
-      { key: "approver", label: "مسئول تأیید", type: "person", list: true },
-      { key: "acceptanceScenario", label: "سناریوی پذیرش", type: "textarea", full: true },
+      { key: "name", label: "نام", type: "text", required: true, list: true },
+      { key: "isTeam", label: "عضو تیم شرکت", type: "bool", list: true },
+      { key: "role", label: "نقش", type: "text", list: true },
+      { key: "organizationId", label: "سازمان", type: "ref", ref: "organizations", list: true },
+      { key: "phone", label: "تلفن", type: "phone" },
+      { key: "email", label: "ایمیل", type: "email" },
+      { key: "telegram", label: "تلگرام", type: "text" },
+      { key: "aliases", label: "نام‌های دیگر (با ویرگول)", type: "text", help: "برای تشخیص نام در گزارش‌های واردشده" },
+      { key: "notes", label: "یادداشت", type: "textarea", full: true },
     ],
   },
-  fitgaps: {
-    key: "fitgaps",
-    label: "تطبیق با هسته",
-    single: "ردیف تطبیق",
-    prefix: "FG",
-    titleField: "need",
-    project: true,
-    statusField: "category",
-    empty: "هر نیاز مشتری را با اجزای هسته SNP تطبیق دهید. اطلاعات اختصاصی مشتری بدون مجوز وارد کتابخانه مشترک نشود.",
-    fields: [
-      { key: "need", label: "نیاز مشتری", type: "text", required: true, list: true },
-      { key: "requirementId", label: "نیازمندی مرتبط", type: "ref", ref: "requirements" },
-      { key: "component", label: "جزء هسته", type: "text", list: true },
-      { key: "componentEvidence", label: "شاهد وجود جزء", type: "text" },
-      { key: "maturity", label: "وضعیت بلوغ", type: "select", options: ["ایده", "طراحی", "نمونه", "آزموده‌شده", "عملیاتی با شاهد"], list: true },
-      { key: "category", label: "دسته تطبیق", type: "select", options: ["قابل استفاده مجدد", "نیازمند پیکربندی", "نیازمند توسعه", "فعلاً غیرقابل اجرا"], list: true },
-      { key: "gap", label: "شکاف", type: "textarea" },
-      { key: "work", label: "کار لازم", type: "textarea" },
-      { key: "dependency", label: "وابستگی", type: "text" },
-      { key: "estimate", label: "برآورد", type: "text", list: true },
-      { key: "test", label: "آزمون", type: "text" },
-    ],
-  },
-  demos: {
-    key: "demos",
-    label: "دموها",
-    single: "دمو",
-    prefix: "DM",
-    titleField: "scenario",
-    project: true,
-    statusField: "decision",
-    empty: "تأیید دمو، تأیید امنیت یا صحت داده عملیاتی نیست.",
-    fields: [
-      { key: "scenario", label: "سناریو", type: "text", required: true, list: true, full: true },
-      { key: "targetDecision", label: "تصمیم هدف", type: "text", list: true },
-      { key: "dataType", label: "نوع داده", type: "select", options: ["ساختگی", "ناشناس‌شده مجاز", "واقعی مجاز"], list: true },
-      { key: "assumptions", label: "فرضیات", type: "textarea" },
-      { key: "implemented", label: "قابلیت واقعاً اجراشده", type: "textarea" },
-      { key: "displayOnly", label: "اجزای صرفاً نمایشی", type: "textarea" },
-      { key: "limits", label: "محدودیت", type: "textarea" },
-      { key: "evaluator", label: "کاربر ارزیاب", type: "person" },
-      { key: "date", label: "تاریخ ارائه", type: "date", list: true },
-      { key: "feedback", label: "بازخورد", type: "textarea", full: true },
-      { key: "decision", label: "تصمیم", type: "select", options: ["ادامه", "اصلاح", "توقف", UNSET], list: true },
-    ],
-  },
-  deliverables: {
-    key: "deliverables",
-    label: "خروجی‌ها",
-    single: "خروجی",
-    prefix: "DL",
-    titleField: "title",
-    project: true,
-    statusField: "acceptance",
-    empty: "خروجی‌ها مبنای سنجش پیشرفت‌اند. «انجام‌شده توسط تیم» با «پذیرفته‌شده توسط مشتری» یکی نیست.",
-    fields: [
-      { key: "title", label: "عنوان خروجی", type: "text", required: true, list: true },
-      { key: "stage", label: "مرحله", type: "select", options: STAGE_LABELS, list: true },
-      { key: "version", label: "نسخه", type: "text" },
-      { key: "teamStatus", label: "وضعیت تیم", type: "select", options: ["در حال آماده‌سازی", "آماده بررسی", "انجام‌شده توسط تیم"], list: true },
-      { key: "acceptance", label: "پذیرش مشتری", type: "select", options: ["پذیرفته‌نشده", "در انتظار پذیرش", "پذیرفته‌شده توسط مشتری", "ردشده"], list: true },
-      { key: "acceptedBy", label: "پذیرنده (فرد مجاز مشتری)", type: "text" },
-      { key: "acceptedAt", label: "تاریخ پذیرش", type: "date" },
-      { key: "weight", label: "وزن مصوب", type: "number", help: "اگر وزن تصویب نشده، خالی بگذارید." },
-      { key: "dueBaseline", label: "موعد مبنا", type: "date", guarded: true },
-      { key: "due", label: "موعد جاری", type: "date", list: true },
-      { key: "description", label: "شرح", type: "textarea", full: true },
-    ],
-  },
-  tasks: {
-    key: "tasks",
-    label: "کارها و پیگیری‌ها",
-    single: "کار",
-    prefix: "TK",
+  actions: {
+    key: "actions",
+    label: "اقدام‌ها و پیگیری‌ها",
+    single: "اقدام",
+    prefix: "AC",
+    legacyPrefixes: ["TK", "ST"],
     titleField: "title",
     project: true,
     statusField: "status",
     dateField: "due",
-    empty: "هر اقدام مسئول، وضعیت و موعد دارد؛ اگر موعد مشخص نیست، «موعد تعیین نشده» نمایش داده می‌شود.",
+    empty: "اقدام را فقط با عنوان ثبت کنید؛ مسئول و موعد نامعلوم آشکارا علامت می‌خورند.",
     fields: [
-      { key: "title", label: "عنوان کار", type: "text", required: true, list: true, full: true },
-      { key: "status", label: "وضعیت", type: "select", options: TASK_STATUS, list: true },
+      { key: "title", label: "عنوان اقدام", type: "text", required: true, list: true, full: true },
+      { key: "status", label: "وضعیت", type: "select", options: ACTION_STATUS, list: true },
       { key: "owner", label: "مسئول", type: "person", list: true },
-      { key: "side", label: "طرف اقدام", type: "select", options: SIDE, list: true },
+      { key: "due", label: "موعد", type: "date", list: true },
+      { key: "plannedFor", label: "برنامه‌ریزی برای روز", type: "date", help: "روزی که می‌خواهید به آن بپردازید (با موعد فرق دارد)" },
+      { key: "waitingOn", label: "منتظر چه کسی", type: "person", list: true },
+      { key: "waitingSince", label: "منتظر از تاریخ", type: "date" },
+      { key: "kind", label: "نوع", type: "select", options: ACTION_KINDS },
       { key: "priority", label: "اولویت", type: "select", options: PRIORITY },
-      { key: "due", label: "موعد جاری", type: "date", list: true },
-      { key: "dueBaseline", label: "موعد مبنا", type: "date", guarded: true, help: "پس از ثبت، فقط با ذکر دلیل تغییر می‌کند." },
-      { key: "stage", label: "مرحله", type: "select", options: STAGE_LABELS },
-      { key: "deliverableId", label: "خروجی مرتبط", type: "ref", ref: "deliverables" },
-      { key: "reviewer", label: "بازبین", type: "person" },
-      { key: "dependsOn", label: "وابسته به کارهای", type: "refs", ref: "tasks" },
-      { key: "estimateHours", label: "زمان برآوردی (ساعت)", type: "number" },
-      { key: "actualHours", label: "زمان واقعی (ساعت)", type: "number" },
-      { key: "description", label: "شرح", type: "textarea", full: true },
-      { key: "evidence", label: "شاهد تکمیل", type: "text", full: true },
-      { key: "delayReason", label: "علت تأخیر", type: "text", full: true },
+      { key: "milestoneId", label: "نقطه عطف مرتبط", type: "ref", ref: "milestones", section: "جزئیات" },
+      { key: "organizationId", label: "سازمان مرتبط", type: "ref", ref: "organizations", section: "جزئیات" },
+      { key: "dueBaseline", label: "موعد مبنا", type: "date", guarded: true, section: "جزئیات", help: "پس از ثبت، فقط با ذکر دلیل تغییر می‌کند." },
+      { key: "dependsOn", label: "وابسته به اقدام‌های", type: "refs", ref: "actions", section: "جزئیات" },
+      { key: "description", label: "شرح", type: "textarea", full: true, section: "جزئیات" },
+      { key: "evidence", label: "شاهد انجام", type: "text", full: true, section: "جزئیات" },
+      { key: "sourceIds", label: "منابع", type: "refs", ref: "sources", hideInForm: true },
     ],
   },
-  meetings: {
-    key: "meetings",
-    label: "جلسات",
-    single: "صورت‌جلسه",
-    prefix: "MT",
-    titleField: "subject",
+  milestones: {
+    key: "milestones",
+    label: "نقاط عطف و خروجی‌ها",
+    single: "نقطه عطف",
+    prefix: "MS",
+    legacyPrefixes: ["DL"],
+    titleField: "title",
     project: true,
-    statusField: "approvalStatus",
-    dateField: "date",
-    empty: "از صورت‌جلسه می‌توان کار و تصمیم ساخت؛ «مطرح شد» معادل «توافق شد» نیست.",
+    projectRequired: true,
+    statusField: "status",
+    dateField: "due",
+    empty: "نقطه عطف مبنای سنجش پیشرفت است. «گزارش تکمیل» با «پذیرفته‌شده» یکی نیست.",
     fields: [
-      { key: "subject", label: "موضوع", type: "text", required: true, list: true, full: true },
-      { key: "date", label: "تاریخ", type: "date", list: true },
-      { key: "participants", label: "شرکت‌کنندگان و نقش", type: "textarea" },
-      { key: "source", label: "منبع مجاز (یادداشت / ضبط / ...)", type: "text" },
-      { key: "approvalStatus", label: "وضعیت تأیید صورت‌جلسه", type: "select", options: ["پیش‌نویس", "ارسال برای تأیید", "تأییدشده"], list: true },
-      { key: "findings", label: "یافته‌ها", type: "textarea", full: true },
-      { key: "proposals", label: "پیشنهادها (مطرح‌شده، نه توافق‌شده)", type: "textarea", full: true },
-      { key: "ambiguities", label: "ابهام‌ها", type: "textarea", full: true },
+      { key: "title", label: "عنوان", type: "text", required: true, list: true, full: true },
+      { key: "status", label: "وضعیت", type: "select", options: MILESTONE_STATUS, list: true },
+      { key: "due", label: "موعد", type: "date", list: true },
+      { key: "owner", label: "مسئول", type: "person", list: true },
+      { key: "acceptedBy", label: "پذیرنده", type: "text", help: "برای «پذیرفته‌شده» لازم است" },
+      { key: "acceptedAt", label: "تاریخ پذیرش", type: "date" },
+      { key: "acceptanceEvidence", label: "شاهد پذیرش", type: "text", full: true },
+      { key: "weight", label: "وزن مصوب", type: "number", section: "جزئیات", help: "اگر وزن تصویب نشده، خالی بگذارید." },
+      { key: "objectiveId", label: "هدف مرتبط", type: "ref", ref: "objectives", section: "جزئیات" },
+      { key: "dueBaseline", label: "موعد مبنا", type: "date", guarded: true, section: "جزئیات" },
+      { key: "description", label: "شرح", type: "textarea", full: true, section: "جزئیات" },
+    ],
+  },
+  events: {
+    key: "events",
+    label: "رویدادها و جلسات",
+    single: "رویداد",
+    prefix: "EV",
+    legacyPrefixes: ["MT"],
+    titleField: "title",
+    project: true,
+    statusField: "kind",
+    dateField: "eventDate",
+    empty: "رویداد مهم، جلسه یا گزارش. تاریخ رویداد با تاریخ ثبت یکی نیست.",
+    fields: [
+      { key: "title", label: "عنوان", type: "text", required: true, list: true, full: true },
+      { key: "kind", label: "نوع", type: "select", options: EVENT_KINDS, list: true },
+      { key: "eventDate", label: "تاریخ رویداد", type: "date", list: true, help: "تاریخی که رخ داده؛ اگر نمی‌دانید خالی بماند." },
+      { key: "material", label: "رویداد مهم (در خط زمانی پروژه)", type: "bool" },
+      { key: "organizationId", label: "سازمان", type: "ref", ref: "organizations" },
+      { key: "participants", label: "شرکت‌کنندگان", type: "text", full: true },
+      { key: "reportedBy", label: "گزارش‌دهنده", type: "person" },
+      { key: "summary", label: "خلاصه", type: "textarea", full: true },
+      { key: "findings", label: "یافته‌ها", type: "textarea", full: true, section: "جزئیات جلسه" },
+      { key: "proposals", label: "پیشنهادها (مطرح‌شده، نه توافق‌شده)", type: "textarea", full: true, section: "جزئیات جلسه" },
+      { key: "ambiguities", label: "ابهام‌ها", type: "textarea", full: true, section: "جزئیات جلسه" },
+      { key: "sourceIds", label: "منابع", type: "refs", ref: "sources", hideInForm: true },
     ],
   },
   decisions: {
     key: "decisions",
-    label: "تصمیم‌ها",
+    label: "تصمیم‌ها و تأییدها",
     single: "تصمیم",
     prefix: "DC",
+    legacyPrefixes: ["AP", "CR"],
     titleField: "subject",
     project: true,
     statusField: "status",
     dateField: "date",
-    empty: "تصمیم‌ها با نسخه نگهداری می‌شوند؛ اصلاح تصمیم، نسخه قبلی را پاک نمی‌کند.",
+    empty: "تصمیم پیشنهادی تا تأیید شما «مصوب» نمی‌شود. اصلاح تصمیم مصوب نسخه جدید می‌سازد.",
     fields: [
       { key: "subject", label: "موضوع", type: "text", required: true, list: true, full: true },
-      { key: "decision", label: "تصمیم", type: "textarea", list: true, full: true },
+      { key: "kind", label: "نوع", type: "select", options: DECISION_KINDS, list: true },
       { key: "status", label: "وضعیت", type: "select", options: DECISION_STATUS, list: true },
-      { key: "options", label: "گزینه‌ها", type: "textarea" },
-      { key: "reason", label: "دلیل", type: "textarea" },
+      { key: "decision", label: "متن تصمیم / درخواست", type: "textarea", full: true },
+      { key: "neededBy", label: "تصمیم تا تاریخ", type: "date", list: true },
       { key: "decider", label: "تصمیم‌گیر", type: "person", list: true },
-      { key: "authority", label: "حدود اختیار", type: "text" },
-      { key: "date", label: "تاریخ", type: "date", list: true },
-      { key: "source", label: "منبع", type: "text" },
-      { key: "affected", label: "رکوردهای متأثر", type: "text" },
-      { key: "meetingId", label: "صورت‌جلسه", type: "ref", ref: "meetings" },
+      { key: "requester", label: "درخواست‌کننده", type: "person" },
+      { key: "date", label: "تاریخ تصمیم", type: "date" },
+      { key: "options", label: "گزینه‌ها", type: "textarea", section: "جزئیات" },
+      { key: "reason", label: "دلیل", type: "textarea", section: "جزئیات" },
+      { key: "authority", label: "حدود اختیار", type: "text", section: "جزئیات" },
+      { key: "affected", label: "رکوردهای متأثر", type: "text", idRef: true, section: "جزئیات" },
+      { key: "impact", label: "اثر بر دامنه، زمان، هزینه", type: "textarea", full: true, section: "جزئیات" },
+      { key: "eventId", label: "جلسه / رویداد", type: "ref", ref: "events", section: "جزئیات" },
+      { key: "source", label: "منبع", type: "text", section: "جزئیات" },
       { key: "supersedes", label: "جایگزین تصمیم", type: "ref", ref: "decisions", hideInForm: true },
-    ],
-  },
-  approvals: {
-    key: "approvals",
-    label: "تأییدها",
-    single: "درخواست تأیید",
-    prefix: "AP",
-    titleField: "subject",
-    project: true,
-    statusField: "status",
-    empty: "تغییر دامنه، برآورد، هزینه، تحویل و پذیرش از این صف تأیید می‌گذرند.",
-    fields: [
-      { key: "subject", label: "موضوع", type: "text", required: true, list: true, full: true },
-      { key: "type", label: "نوع", type: "select", options: ["تغییر دامنه", "برآورد", "هزینه", "تحویل", "پذیرش", "تعهد مالی", "ارسال بیرونی", "سایر"], list: true },
-      { key: "status", label: "وضعیت", type: "select", options: APPROVAL_STATUS, list: true },
-      { key: "requester", label: "درخواست‌کننده", type: "person", list: true },
-      { key: "approver", label: "تأییدکننده", type: "person", list: true },
-      { key: "content", label: "محتوای دقیق مورد تأیید (همان نسخه)", type: "textarea", full: true },
-      { key: "relatedRef", label: "رکورد مرتبط", type: "text", idRef: true, help: "شناسه را تایپ کنید یا از فهرست رکوردهای همین پروژه انتخاب کنید." },
-      { key: "decidedAt", label: "تاریخ تصمیم", type: "date" },
-      { key: "note", label: "توضیح تأییدکننده", type: "textarea", full: true },
-    ],
-  },
-  changes: {
-    key: "changes",
-    label: "درخواست‌های تغییر",
-    single: "درخواست تغییر",
-    prefix: "CR",
-    titleField: "description",
-    project: true,
-    statusField: "status",
-    empty: "تغییر تا تصویب، تعهد اجرا نمی‌سازد.",
-    fields: [
-      { key: "description", label: "شرح تغییر", type: "textarea", required: true, list: true, full: true },
-      { key: "requester", label: "درخواست‌کننده", type: "person", list: true },
-      { key: "reason", label: "علت", type: "textarea" },
-      { key: "status", label: "وضعیت", type: "select", options: ["پیشنهادی", "در انتظار تأیید", "مصوب", "رد", "پس‌گرفته‌شده"], list: true },
-      { key: "impactScope", label: "اثر بر دامنه", type: "text", section: "اثر" },
-      { key: "impactTime", label: "اثر بر زمان", type: "text", section: "اثر" },
-      { key: "impactCost", label: "اثر بر هزینه", type: "text", section: "اثر" },
-      { key: "impactSecurity", label: "اثر بر امنیت", type: "text", section: "اثر" },
-      { key: "estimate", label: "برآورد", type: "text" },
-      { key: "decisionId", label: "تصمیم مرتبط", type: "ref", ref: "decisions" },
-      { key: "newBaseline", label: "نسخه مبنای جدید", type: "text" },
     ],
   },
   risks: {
@@ -502,100 +385,67 @@ export const ENTITIES: Record<CollectionKey, EntityDef> = {
     titleField: "description",
     project: true,
     statusField: "status",
+    dateField: "due",
     empty: "ریسک رخداد احتمالی است؛ مانع رخداد واقعی که کار را متوقف کرده.",
     fields: [
-      { key: "kind", label: "نوع", type: "select", options: ["ریسک", "مانع"], list: true, required: true },
       { key: "description", label: "شرح", type: "textarea", required: true, list: true, full: true },
-      { key: "probability", label: "احتمال (۱ خیلی کم تا ۵ خیلی زیاد)", type: "select", options: ["۱", "۲", "۳", "۴", "۵", UNSET], list: true },
-      { key: "impact", label: "اثر (۱ ناچیز تا ۵ شدید)", type: "select", options: ["۱", "۲", "۳", "۴", "۵", UNSET], list: true },
-      { key: "owner", label: "مالک", type: "person", list: true },
-      { key: "response", label: "پاسخ / اقدام بعدی", type: "textarea" },
-      { key: "blockedTasks", label: "کارهای متوقف", type: "refs", ref: "tasks" },
-      { key: "startedAt", label: "زمان آغاز", type: "date" },
-      { key: "due", label: "موعد", type: "date", list: true },
+      { key: "kind", label: "نوع", type: "select", options: ["ریسک", "مانع"], list: true },
       { key: "status", label: "وضعیت", type: "select", options: ["باز", "در حال رسیدگی", "بسته"], list: true },
-    ],
-  },
-  tests: {
-    key: "tests",
-    label: "آزمون و پذیرش",
-    single: "آزمون",
-    prefix: "TS",
-    titleField: "title",
-    project: true,
-    statusField: "result",
-    empty: "برای BI: تطبیق با گزارش مرجع، کنترل جمع، فیلتر، دسترسی، خروجی فایل، تازگی و ردیابی تا منبع.",
-    fields: [
-      { key: "title", label: "عنوان آزمون", type: "text", required: true, list: true },
-      { key: "testType", label: "نوع", type: "select", options: ["تطبیق با گزارش مرجع", "کنترل جمع", "فیلتر", "دسترسی", "خروجی فایل", "تازگی داده", "ردیابی تا منبع", "سایر"], list: true },
-      { key: "requirementId", label: "نیاز مرتبط", type: "ref", ref: "requirements" },
-      { key: "deliverableId", label: "خروجی", type: "ref", ref: "deliverables", list: true },
-      { key: "outputVersion", label: "نسخه خروجی", type: "text" },
-      { key: "input", label: "ورودی", type: "textarea" },
-      { key: "expected", label: "انتظار", type: "textarea" },
-      { key: "actual", label: "نتیجه واقعی", type: "textarea" },
-      { key: "result", label: "نتیجه", type: "select", options: ["اجرا نشده", "موفق", "ناموفق", "موفق پس از اصلاح"], list: true },
-      { key: "evidence", label: "شاهد", type: "text" },
-      { key: "tester", label: "آزمونگر", type: "person", list: true },
-      { key: "error", label: "خطا", type: "textarea" },
-      { key: "fix", label: "اصلاح", type: "textarea" },
-      { key: "retest", label: "آزمون مجدد", type: "text" },
-      { key: "acceptanceApprover", label: "تأییدکننده پذیرش", type: "person" },
+      { key: "owner", label: "مالک", type: "person", list: true },
+      { key: "due", label: "موعد رسیدگی", type: "date", list: true },
+      { key: "probability", label: "احتمال (۱ تا ۵)", type: "select", options: ["۱", "۲", "۳", "۴", "۵", UNSET] },
+      { key: "impact", label: "اثر (۱ تا ۵)", type: "select", options: ["۱", "۲", "۳", "۴", "۵", UNSET] },
+      { key: "response", label: "پاسخ / اقدام بعدی", type: "textarea", full: true },
+      { key: "blockedActions", label: "اقدام‌های متوقف", type: "refs", ref: "actions" },
+      { key: "startedAt", label: "زمان آغاز", type: "date" },
     ],
   },
   contracts: {
     key: "contracts",
-    label: "قراردادها و توافق مالی",
-    single: "سند اجرا / توافق",
+    label: "قراردادها و توافق‌ها",
+    single: "قرارداد",
     prefix: "CT",
     titleField: "title",
     project: true,
     statusField: "status",
     finance: true,
-    empty: "سند اجرای مشتری و توافق مالی با نسخه ثبت می‌شود.",
+    empty: "قرارداد یا توافق مالی با نسخه. فقط قرارداد «امضاشده» در «مبلغ توافق‌شده» شمرده می‌شود.",
     fields: [
       { key: "title", label: "عنوان", type: "text", required: true, list: true },
-      { key: "docVersion", label: "نسخه سند", type: "text", list: true },
+      { key: "organizationId", label: "طرف قرارداد", type: "ref", ref: "organizations", list: true },
       { key: "status", label: "وضعیت", type: "select", options: ["پیش‌نویس", "در بررسی", "امضاشده", "منقضی", "لغوشده"], list: true },
+      { key: "direction", label: "جهت", type: "select", options: ["درآمدی (فروش)", "هزینه‌ای (خرید)"] },
+      { key: "currency", label: "ارز", type: "currency" },
+      { key: "baseAmount", label: "مبلغ پایه", type: "money", list: true },
+      { key: "discount", label: "تخفیف", type: "money" },
+      { key: "deductions", label: "کسورات", type: "money" },
       { key: "signedAt", label: "تاریخ امضا", type: "date" },
-      { key: "cooperationType", label: "نوع همکاری", type: "select", options: ["شناخت و طراحی", "اجرا", "استقرار", "پشتیبانی", "توسعه", "سایر"], list: true, section: "مالی" },
-      { key: "currency", label: "ارز", type: "currency", section: "مالی" },
-      { key: "baseAmount", label: "مبلغ پایه", type: "money", list: true, section: "مالی" },
-      { key: "discount", label: "تخفیف", type: "money", section: "مالی" },
-      { key: "deductions", label: "کسورات", type: "money", section: "مالی" },
-      { key: "claimableCosts", label: "هزینه‌های قابل مطالبه طبق توافق", type: "text", section: "مالی" },
-      { key: "goal", label: "هدف", type: "textarea", full: true, section: "متن سند" },
-      { key: "scope", label: "دامنه", type: "textarea", full: true, section: "متن سند" },
-      { key: "outOfScope", label: "خارج از دامنه", type: "textarea", full: true, section: "متن سند" },
-      { key: "outputs", label: "خروجی‌ها", type: "textarea", section: "متن سند" },
-      { key: "obligations", label: "تعهدات طرفین", type: "textarea", section: "متن سند" },
-      { key: "assumptions", label: "مفروضات و پیش‌نیاز", type: "textarea", section: "متن سند" },
-      { key: "acceptance", label: "پذیرش", type: "textarea", section: "متن سند" },
-      { key: "ownership", label: "مالکیت و حق استفاده از هسته", type: "textarea", section: "متن سند" },
-      { key: "confidentiality", label: "محرمانگی", type: "textarea", section: "متن سند" },
-      { key: "support", label: "پشتیبانی و اختتام", type: "textarea", section: "متن سند" },
+      { key: "endDate", label: "تاریخ پایان / تمدید", type: "date", list: true },
+      { key: "docVersion", label: "نسخه سند", type: "text", section: "جزئیات" },
+      { key: "scope", label: "دامنه و خروجی‌ها", type: "textarea", full: true, section: "جزئیات" },
+      { key: "obligations", label: "تعهدات طرفین", type: "textarea", full: true, section: "جزئیات" },
+      { key: "notes", label: "یادداشت", type: "textarea", full: true, section: "جزئیات" },
     ],
   },
   billing: {
     key: "billing",
     label: "برنامه مطالبه",
-    single: "قسط / مرحله مطالبه",
+    single: "مرحله مطالبه",
     prefix: "BS",
     titleField: "milestone",
     project: true,
     statusField: "status",
     dateField: "due",
     finance: true,
-    empty: "پذیرش خروجی فقط «پیشنهاد بررسی مطالبه» می‌سازد؛ صورتحساب بدون تأیید صادر نمی‌شود.",
+    empty: "پذیرش نقطه عطف فقط «آماده بررسی مطالبه» می‌سازد؛ صورتحساب خودکار صادر نمی‌شود.",
     fields: [
-      { key: "milestone", label: "مرحله", type: "text", required: true, list: true },
-      { key: "contractId", label: "توافق", type: "ref", ref: "contracts" },
-      { key: "condition", label: "شرط قراردادی", type: "text", list: true },
+      { key: "milestone", label: "عنوان مرحله", type: "text", required: true, list: true },
+      { key: "contractId", label: "قرارداد", type: "ref", ref: "contracts" },
       { key: "currency", label: "ارز", type: "currency" },
-      { key: "amount", label: "مبلغ", type: "money", list: true },
+      { key: "amount", label: "مبلغ وعده‌شده", type: "money", list: true },
       { key: "due", label: "سررسید", type: "date", list: true },
-      { key: "evidenceNeeded", label: "مدرک لازم", type: "text" },
-      { key: "deliverableId", label: "خروجی شرط", type: "ref", ref: "deliverables" },
+      { key: "milestoneId", label: "نقطه عطف شرط", type: "ref", ref: "milestones" },
+      { key: "condition", label: "شرط قراردادی", type: "text" },
       { key: "status", label: "وضعیت", type: "select", options: ["در انتظار شرط", "آماده بررسی مطالبه", "صورتحساب شده", "لغوشده"], list: true },
     ],
   },
@@ -607,13 +457,13 @@ export const ENTITIES: Record<CollectionKey, EntityDef> = {
     titleField: "category",
     project: true,
     finance: true,
-    empty: "بودجه مصوب هر دسته هزینه با دوره و نسخه.",
+    empty: "بودجه مصوب شرکت یا پروژه با دوره.",
     fields: [
-      { key: "category", label: "دسته هزینه", type: "text", required: true, list: true },
+      { key: "category", label: "دسته", type: "text", required: true, list: true },
       { key: "currency", label: "ارز", type: "currency" },
       { key: "amount", label: "مبلغ مصوب", type: "money", list: true },
       { key: "period", label: "دوره", type: "text", list: true },
-      { key: "budgetVersion", label: "نسخه", type: "text", list: true },
+      { key: "budgetVersion", label: "نسخه", type: "text" },
     ],
   },
   commitments: {
@@ -630,10 +480,10 @@ export const ENTITIES: Record<CollectionKey, EntityDef> = {
     empty: "مبلغ تأییدشده‌ای که هنوز پرداخت نشده. با «تبدیل به هزینه» دوباره شمرده نمی‌شود.",
     fields: [
       { key: "title", label: "شرح", type: "text", required: true, list: true },
-      { key: "category", label: "دسته", type: "text", list: true },
       { key: "currency", label: "ارز", type: "currency" },
       { key: "amount", label: "مبلغ", type: "money", list: true, required: true },
       { key: "due", label: "موعد", type: "date", list: true },
+      { key: "category", label: "دسته", type: "text" },
       { key: "reference", label: "مرجع", type: "text" },
       { key: "approvedBy", label: "تأییدکننده", type: "person" },
       { key: "status", label: "وضعیت", type: "select", options: ["باز", "تبدیل‌شده به هزینه", "ابطال‌شده"], list: true, hideInForm: true },
@@ -651,20 +501,18 @@ export const ENTITIES: Record<CollectionKey, EntityDef> = {
     dateField: "date",
     finance: true,
     voidable: true,
-    empty: "هر هزینه مدرک و تأییدکننده دارد. اصلاح هزینه قطعی با ابطال و ثبت اصلاحیه انجام می‌شود.",
+    empty: "اصلاح هزینه قطعی با ابطال و ثبت اصلاحیه انجام می‌شود.",
     fields: [
       { key: "title", label: "شرح", type: "text", required: true, list: true },
-      { key: "category", label: "دسته", type: "text", list: true },
       { key: "currency", label: "ارز", type: "currency" },
       { key: "amount", label: "مبلغ", type: "money", list: true, required: true },
       { key: "date", label: "تاریخ", type: "date", list: true },
+      { key: "status", label: "وضعیت", type: "select", options: ["ثبت‌شده", "تأییدشده", "ابطال‌شده"], list: true },
+      { key: "category", label: "دسته", type: "text" },
       { key: "payee", label: "ذی‌نفع", type: "text" },
       { key: "evidence", label: "مدرک", type: "text" },
       { key: "approvedBy", label: "تأییدکننده", type: "person" },
-      { key: "status", label: "وضعیت", type: "select", options: ["ثبت‌شده", "تأییدشده", "ابطال‌شده"], list: true },
       { key: "commitmentId", label: "از تعهد", type: "ref", ref: "commitments", hideInForm: true },
-      { key: "isPresale", label: "هزینه پیش‌فروش", type: "bool" },
-      { key: "isContractor", label: "هزینه پیمانکار", type: "bool" },
     ],
   },
   invoices: {
@@ -681,13 +529,14 @@ export const ENTITIES: Record<CollectionKey, EntityDef> = {
     empty: "صدور صورتحساب با دریافت پول یکی نیست. مانده = مبلغ نهایی − دریافت‌های تخصیص‌یافته.",
     fields: [
       { key: "number", label: "شماره صورتحساب", type: "text", required: true, list: true },
-      { key: "billingId", label: "از برنامه مطالبه", type: "ref", ref: "billing" },
+      { key: "organizationId", label: "طرف حساب", type: "ref", ref: "organizations", list: true },
       { key: "currency", label: "ارز", type: "currency" },
       { key: "amount", label: "مبلغ", type: "money", list: true, required: true },
       { key: "adjustments", label: "تعدیلات (+/−)", type: "money" },
-      { key: "date", label: "تاریخ", type: "date" },
+      { key: "date", label: "تاریخ صدور", type: "date" },
       { key: "due", label: "سررسید", type: "date", list: true },
       { key: "status", label: "وضعیت", type: "select", options: ["پیش‌نویس", "تأییدشده", "صادرشده", "ارسال‌شده", "ابطال‌شده"], list: true },
+      { key: "billingId", label: "از برنامه مطالبه", type: "ref", ref: "billing" },
       { key: "accountingRef", label: "مرجع حسابداری", type: "text" },
     ],
   },
@@ -724,15 +573,15 @@ export const ENTITIES: Record<CollectionKey, EntityDef> = {
     dateField: "date",
     finance: true,
     voidable: true,
-    empty: "ثبت پرداخت نیازمند مدرک و تأیید مجاز است.",
+    empty: "پرداخت واقعی با مدرک و تأییدکننده.",
     fields: [
       { key: "title", label: "شرح", type: "text", required: true, list: true },
       { key: "currency", label: "ارز", type: "currency" },
       { key: "amount", label: "مبلغ", type: "money", list: true, required: true },
       { key: "date", label: "تاریخ", type: "date", list: true },
-      { key: "account", label: "حساب", type: "text" },
       { key: "evidence", label: "مدرک", type: "text", required: true },
       { key: "approvedBy", label: "تأییدکننده", type: "person", required: true },
+      { key: "account", label: "حساب", type: "text" },
       { key: "status", label: "وضعیت", type: "select", options: ["ثبت‌شده", "ابطال‌شده"], list: true, hideInForm: true },
     ],
   },
@@ -745,6 +594,7 @@ export const ENTITIES: Record<CollectionKey, EntityDef> = {
     project: true,
     statusField: "status",
     dateField: "decisionDue",
+    finance: true,
     empty: "قرارداد پشتیبانی، هاست، سرویس یا مجوز با موعد تصمیم و پرداخت.",
     fields: [
       { key: "title", label: "عنوان", type: "text", required: true, list: true },
@@ -757,43 +607,56 @@ export const ENTITIES: Record<CollectionKey, EntityDef> = {
       { key: "note", label: "توضیح", type: "textarea", full: true },
     ],
   },
-  tickets: {
-    key: "tickets",
-    label: "تیکت‌های پشتیبانی",
-    single: "تیکت",
-    prefix: "ST",
+  sources: {
+    key: "sources",
+    label: "منابع و اسناد",
+    single: "منبع",
+    prefix: "SR",
+    legacyPrefixes: ["DOC"],
     titleField: "title",
     project: true,
-    statusField: "status",
-    dateField: "responseDue",
-    empty: "SLA فقط از توافق همان پروژه خوانده می‌شود.",
+    statusField: "kind",
+    dateField: "capturedAt",
+    empty: "فایل، یادداشت، خروجی تلگرام یا خلاصه ChatGPT. اسناد فنی در پوشه خودشان می‌مانند.",
     fields: [
       { key: "title", label: "عنوان", type: "text", required: true, list: true },
-      { key: "severity", label: "شدت", type: "select", options: ["بحرانی", "بالا", "متوسط", "پایین"], list: true },
-      { key: "status", label: "وضعیت", type: "select", options: ["باز", "در حال رسیدگی", "منتظر مشتری", "حل‌شده", "بسته"], list: true },
-      { key: "owner", label: "مسئول", type: "person", list: true },
-      { key: "responseDue", label: "موعد پاسخ", type: "date", list: true },
-      { key: "resolveTarget", label: "هدف رفع", type: "date" },
+      { key: "kind", label: "نوع", type: "select", options: SOURCE_KINDS, list: true },
+      { key: "confidentiality", label: "سطح محرمانگی", type: "select", options: CONFIDENTIALITY, list: true },
+      { key: "documentDate", label: "تاریخ سند", type: "date", help: "تاریخ نوشته شدن سند؛ با تاریخ ثبت فرق دارد." },
+      { key: "url", label: "پیوند / مسیر", type: "text", full: true },
       { key: "description", label: "شرح", type: "textarea", full: true },
-      { key: "clockStop", label: "توقف ساعت خدمت و دلیل", type: "text", full: true },
-      { key: "result", label: "نتیجه", type: "textarea", full: true },
-      { key: "closureApproved", label: "تأیید خاتمه توسط", type: "text" },
     ],
   },
-  documents: {
-    key: "documents",
-    label: "اسناد و دانش اجرایی",
-    single: "سند",
-    prefix: "DOC",
+  imports: {
+    key: "imports",
+    label: "دسته‌های ورود",
+    single: "دسته ورود",
+    prefix: "IM",
     titleField: "title",
-    project: true,
-    statusField: "category",
-    empty: "فایل‌ها را از Finder به اینجا بکشید. هر سند می‌تواند چند نسخه داشته باشد.",
+    project: false,
+    statusField: "status",
+    empty: "هر بار ورود اطلاعات و پیشنهادهای استخراج‌شده با تصمیم شما اینجا ثبت می‌شود.",
     fields: [
       { key: "title", label: "عنوان", type: "text", required: true, list: true },
-      { key: "category", label: "دسته", type: "select", options: ["بسته شناخت", "صورت‌جلسه", "قرارداد و مالی", "مستندات فنی", "خروجی تحویلی", "آموزش", "دانش اجرایی / درس‌آموخته", "سایر"], list: true },
-      { key: "confidentiality", label: "سطح محرمانگی", type: "select", options: ["عادی", "داخلی", "محرمانه"], list: true },
-      { key: "description", label: "شرح / یادداشت", type: "textarea", full: true },
+      { key: "status", label: "وضعیت", type: "select", options: ["تأییدشده", "تأیید جزئی", "ردشده"], list: true, hideInForm: true },
+    ],
+  },
+  references: {
+    key: "references",
+    label: "سوابق فنی پیشرفته",
+    single: "سابقه فنی",
+    prefix: "RF",
+    legacyPrefixes: ["PB", "RQ", "FG", "DM", "TS"],
+    titleField: "title",
+    project: true,
+    statusField: "kind",
+    empty: "سوابق فنی نسخه قبل (مسئله، نیازمندی، تطبیق، دمو، آزمون). مستندات فنی جدید در پوشه‌های خودشان می‌مانند.",
+    fields: [
+      { key: "title", label: "عنوان", type: "text", required: true, list: true, full: true },
+      { key: "kind", label: "نوع", type: "select", options: REFERENCE_KINDS, list: true },
+      { key: "milestoneId", label: "نقطه عطف مرتبط", type: "ref", ref: "milestones" },
+      { key: "state", label: "وضعیت", type: "text", list: true },
+      { key: "body", label: "متن", type: "textarea", full: true },
     ],
   },
 };
@@ -802,12 +665,17 @@ export const FIELD_MAP: Record<string, Record<string, FieldDef>> = Object.fromEn
   Object.values(ENTITIES).map((e) => [e.key, Object.fromEntries(e.fields.map((f) => [f.key, f]))]),
 );
 
+/** یافتن نوع رکورد از پیشوند شناسه (شامل شناسه‌های نسخه ۱ مثل TK-0001) */
+export function collectionOfId(id: string): CollectionKey | undefined {
+  const prefix = String(id || "").split("-")[0];
+  return Object.values(ENTITIES).find((e) => e.prefix === prefix || e.legacyPrefixes?.includes(prefix))?.key;
+}
+
 /** وضعیت‌هایی که «بسته» به حساب می‌آیند (برای محاسبه عقب‌افتادگی) */
 export const CLOSED_STATES = new Set([
   "انجام‌شده",
   "لغوشده",
   "بسته",
-  "حل‌شده",
   "ابطال‌شده",
   "تبدیل‌شده به هزینه",
   "مختومه",
@@ -815,9 +683,27 @@ export const CLOSED_STATES = new Set([
   "تمدید نمی‌شود",
   "صورتحساب شده",
   "جایگزین‌شده",
-  "تأیید",
   "رد",
   "پس‌گرفته‌شده",
   "مصوب",
-  "پذیرفته‌شده توسط مشتری",
+  "پذیرفته‌شده",
+  "ردشده",
+  "محقق‌شده",
+  "کنار گذاشته",
 ]);
+
+export function lifecycleFor(type: string | undefined, lifecycles: Record<string, StageDef[]>): StageDef[] {
+  return (type && lifecycles[type]) || [];
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function stageLabel(p: Record<string, any>, lifecycles: Record<string, StageDef[]>): string {
+  if (!p.stage) return UNSET;
+  const st = lifecycleFor(p.type, lifecycles).find((s) => s.key === p.stage);
+  if (st) return st.label;
+  for (const list of Object.values(lifecycles)) {
+    const s = list.find((x) => x.key === p.stage);
+    if (s) return s.label;
+  }
+  return p.stage;
+}
