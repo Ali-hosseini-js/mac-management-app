@@ -31,7 +31,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true });
     }
     const db = await loadDB();
-    const doc = db.data.documents.find((d) => d.id === body.docId);
+    const doc = db.data.sources.find((d) => d.id === body.docId);
     const ver = doc?.versions?.find((x: { v: number }) => x.v === Number(body.v));
     const abs = ver && absFile(ver.stored);
     if (!abs || !fs.existsSync(abs)) return NextResponse.json({ ok: false, error: "فایل روی دیسک پیدا نشد." }, { status: 404 });

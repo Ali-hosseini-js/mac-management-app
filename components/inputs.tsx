@@ -321,17 +321,26 @@ export function RefsSelect({
 }
 
 export function usePeople() {
-  const { db, settings } = useStore();
+  const { recs, settings } = useStore();
   return useMemo(() => {
-    const s = new Set<string>(settings?.people || []);
-    if (db) {
-      for (const list of Object.values(db.data))
-        for (const r of list)
-          for (const k of ["owner", "manager", "approver", "requester", "reviewer", "tester", "approvedBy"])
-            if (typeof r[k] === "string" && r[k]) s.add(r[k]);
-    }
+    const s = new Set<string>();
+    if (settings?.userName) s.add(settings.userName);
+    for (const c of recs("contacts")) if (c.isTeam) s.add(c.name);
+    for (const c of recs("contacts")) if (!c.isTeam) s.add(c.name);
     return [...s];
-  }, [db, settings]);
+  }, [recs, settings]);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let lifecyclesCache: Record<string, any> | null = null;
+/** انواع پروژه از تنظیمات (چرخه‌های عمر) — توسط LifecycleSync در پوسته برنامه به‌روز می‌شود */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function settingsOf(_r: unknown): Record<string, any> | null {
+  return lifecyclesCache;
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function syncLifecycles(l: Record<string, any> | undefined) {
+  lifecyclesCache = l || null;
 }
 
 export function FieldInput({
@@ -360,7 +369,7 @@ export function FieldInput({
       return (
         <select id={id} value={value || ""} onChange={(e) => onChange(e.target.value || null)} aria-invalid={invalid}>
           <option value="">— تعیین‌نشده —</option>
-          {field.options!.map((o) => (
+          {(field.dynamic === "projectTypes" ? Object.keys(settingsOf(record) || {}) : field.options!).map((o) => (
             <option key={o} value={o}>
               {o}
             </option>

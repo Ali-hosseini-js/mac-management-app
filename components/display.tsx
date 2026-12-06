@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { ENTITIES, collectionOfId, stageLabel, type CollectionKey, type FieldDef } from "@/lib/schema";
 import { faDigits, fmtDate, fmtMoney, type Currency } from "@/lib/format";
-import { isOverdue, nextAction } from "@/lib/calc";
+import { isOverdue } from "@/lib/calc";
 import type { Rec } from "@/lib/types";
 import { useStore } from "./store";
 import { Badge, Unset } from "./ui";
@@ -19,7 +19,7 @@ export function RecLink({ collection, id, short }: { collection: CollectionKey; 
   const label = short ? r.id : `${r.id} — ${recTitle(collection, r)}`;
   if (collection === "projects") {
     return (
-      <Link className="rec-link" href={`/projects/${r.id}`} onClick={(e) => e.stopPropagation()}>
+      <Link className="rec-link" href={`/portfolio/${r.id}`} onClick={(e) => e.stopPropagation()}>
         {label}
       </Link>
     );
@@ -40,8 +40,8 @@ export function RecLink({ collection, id, short }: { collection: CollectionKey; 
 
 const UNSET_TEXT: Record<string, string> = {
   due: "موعد تعیین نشده",
-  owner: "مسئول تعیین نشده",
-  manager: "مدیر تعیین نشده",
+  owner: "مسئول نامعلوم",
+  eventDate: "تاریخ نامعلوم",
 };
 
 export function DueText({ due, status }: { due?: string; status?: string }) {
@@ -58,21 +58,11 @@ export function DueText({ due, status }: { due?: string; status?: string }) {
 }
 
 export function FieldValue({ field, record, collection }: { field: FieldDef; record: Rec; collection: CollectionKey }) {
-  const { settings, db } = useStore();
-  if (collection === "projects" && field.key === "nextAction" && db) {
-    // مرجع واحد: نزدیک‌ترین کار باز؛ متن دستی فقط وقتی کار بازی نیست
-    const n = nextAction(db, record);
-    if (n.source === "none") return <Unset text="کار بازی ثبت نشده" />;
-    return (
-      <span>
-        {n.text} <DueText due={n.due} />
-      </span>
-    );
-  }
+  const { settings } = useStore();
   const v = record[field.key];
   const empty = v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
-  if (field.key === "stage" && collection === "projects") return <Badge value={stageLabel(v)} tone={v ? "accent" : "muted"} />;
-  if (field.type === "date" && (field.key === "due" || field.key === "responseDue" || field.key === "nextActionDue")) {
+  if (field.key === "stage" && collection === "projects") return <Badge value={stageLabel(record, settings?.lifecycles || {})} tone={v ? "accent" : "muted"} />;
+  if (field.type === "date" && (field.key === "due" || field.key === "neededBy" || field.key === "decisionDue")) {
     return <DueText due={v} status={record[ENTITIES[collection].statusField || "status"]} />;
   }
   if (empty) {

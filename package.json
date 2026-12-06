@@ -1,15 +1,18 @@
 {
-  "name": "vetbi-manager",
-  "version": "1.0.0",
+  "name": "snp",
+  "version": "2.0.0",
   "private": true,
-  "description": "سامانه مدیریت داخلی پروژه‌های SNP — نسخه محلی",
+  "description": "SNP (سناتیک پندار) — سیستم‌عامل مدیریتی مدیرعامل — نسخه محلی",
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 3417",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3417",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "package:mac": "zsh scripts/package-mac.sh"
+    "package:mac": "zsh scripts/package-mac.sh",
+    "migrate:dry": "tsx scripts/migrate.ts dry-run",
+    "migrate": "tsx scripts/migrate.ts apply",
+    "migrate:rollback": "tsx scripts/migrate.ts rollback"
   },
   "dependencies": {
     "lucide-react": "^1.61.0",

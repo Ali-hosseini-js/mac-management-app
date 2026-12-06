@@ -12,7 +12,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ docId: string; 
   if (g) return g;
   const { docId, v } = await ctx.params;
   const db = await loadDB();
-  const doc = db.data.documents.find((d) => d.id === docId);
+  const doc = db.data.sources.find((d) => d.id === docId);
   const ver = doc?.versions?.find((x: { v: number }) => String(x.v) === v);
   if (!doc || !ver) return NextResponse.json({ ok: false, error: "فایل پیدا نشد." }, { status: 404 });
   const abs = absFile(ver.stored);

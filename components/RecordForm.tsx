@@ -2,27 +2,30 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ENTITIES, type CollectionKey, type FieldDef } from "@/lib/schema";
-import { hasOpenTasks, isIssued, unacceptedDeliverables } from "@/lib/calc";
+import { isIssued } from "@/lib/calc";
 import { faDigits } from "@/lib/format";
-import type { MeetingItem, Rec } from "@/lib/types";
+import type { Rec } from "@/lib/types";
 import { useStore } from "./store";
 import { Button, Drawer, ReasonDialog } from "./ui";
 import { FieldInput } from "./inputs";
-import { MeetingItemsEditor } from "./extras";
 import { formLayout } from "@/lib/formLayout";
 
 /** فیلدهای فرم کوتاه «ثبت سریع» (فیلدهای اجباری همیشه نمایش داده می‌شوند) */
 export const QUICK_FIELDS: Partial<Record<CollectionKey, string[]>> = {
-  tasks: ["title", "owner", "due"],
-  meetings: ["subject", "date"],
-  problems: ["description", "priority"],
-  decisions: ["subject", "decision", "decider", "date"],
-  approvals: ["subject", "type", "approver"],
-  risks: ["kind", "description", "owner", "due"],
+  actions: ["title", "owner", "due"],
+  projects: ["title", "type", "owner"],
+  objectives: ["title", "kind", "targetDate"],
+  milestones: ["title", "due"],
+  events: ["title", "kind", "eventDate"],
+  decisions: ["subject", "neededBy"],
+  risks: ["description", "kind", "owner"],
+  organizations: ["name", "kind", "owner"],
+  contacts: ["name", "role", "isTeam"],
   expenses: ["title", "amount", "currency", "date"],
-  clients: ["name", "owner", "nextAction", "nextActionDue"],
-  projects: ["title", "clientId", "manager"],
-  tickets: ["title", "severity", "owner", "responseDue"],
+  invoices: ["number", "amount", "currency", "due"],
+  receipts: ["title", "amount", "currency", "date"],
+  commitments: ["title", "amount", "currency", "due"],
+  renewals: ["title", "decisionDue", "amount"],
 };
 
 const LAST_PROJECT = "snp.lastProject";
@@ -60,12 +63,13 @@ function restrictOptions(collection: string, f: FieldDef, r?: Rec): FieldDef {
   if (collection === "invoices" && r && isIssued(r)) opts = opts.filter((o) => ["صادرشده", "ارسال‌شده"].includes(o));
   if (collection === "decisions") opts = opts.filter((o) => o !== "جایگزین‌شده" || r?.status === "جایگزین‌شده");
   // مسدود شدن فقط با «مسدود کردن» (دلیل و مانع مرتبط)
-  if (collection === "tasks") opts = opts.filter((o) => o !== "مسدود" || r?.status === "مسدود");
+  if (collection === "actions") opts = opts.filter((o) => o !== "مسدود" || r?.status === "مسدود");
+  if (collection === "decisions" && r?.status !== "مصوب") opts = opts.filter((o) => o !== "مصوب");
   return { ...f, options: opts };
 }
 
 export function RecordForm() {
-  const { form, closeForm, get, run, recs, openRecord, toast, db } = useStore();
+  const { form, closeForm, get, run, recs, openRecord, toast } = useStore();
   const ent = form ? ENTITIES[form.collection] : null;
   const existing = form?.id ? get(form.collection, form.id) : undefined;
   const [vals, setValsState] = useState<Record<string, any>>({});
@@ -83,7 +87,6 @@ export function RecordForm() {
   const [conflict, setConflict] = useState<string | null>(null);
   const [baseVersion, setBaseVersion] = useState<number>(0);
   const [full, setFull] = useState(true);
-  const [items, setItems] = useState<MeetingItem[]>([]);
 
   useEffect(() => {
     if (!form) return;
@@ -94,7 +97,6 @@ export function RecordForm() {
     setConflict(null);
     setBaseVersion(existing?.version || 0);
     setFull(!form.quick || !!existing);
-    setItems([]);
     // ثبت سریع با پروژه از پیش انتخاب‌شده: نشانگر مستقیم روی اولین فیلد (مثلاً عنوان) می‌رود
     const pre = existing?.projectId || form.projectId || form.initial?.projectId;
     const first = ENTITIES[form.collection].fields.find((f) => !f.hideInForm && f.required);
@@ -108,17 +110,10 @@ export function RecordForm() {
 
   if (!form || !ent) return null;
   const projects = recs("projects");
-  // مرجع واحد: وقتی کار یا خروجی باز هست، اقدام بعدی و خروجی بعد از آن‌ها خوانده می‌شود و در فرم تایپ نمی‌شود
-  const derived = new Set<string>();
-  if (form.collection === "projects" && existing && db) {
-    if (hasOpenTasks(db, existing.id)) ["nextAction", "nextActionDue"].forEach((k) => derived.add(k));
-    if (unacceptedDeliverables(db, existing.id).length) derived.add("nextOutput");
-  }
-  const fields = ent.fields.filter((f) => !f.hideInForm && !derived.has(f.key));
+  const fields = ent.fields.filter((f) => !f.hideInForm);
   const quickKeys = QUICK_FIELDS[form.collection] || [];
   const shown = full ? fields : fields.filter((f) => f.required || quickKeys.includes(f.key));
   const hiddenCount = fields.length - shown.length;
-  const withItems = form.collection === "meetings" && !existing;
   // فرم کامل: فیلدهای اصلی باز، بقیه در بخش‌های بسته؛ فرم کوتاه: همه فیلدهای نمایش‌داده در یک بخش
   const layout = full ? formLayout(shown) : { main: shown, groups: [] };
   const sections: { name: string; fields: FieldDef[]; collapsed?: boolean }[] = [
@@ -128,7 +123,7 @@ export function RecordForm() {
   const filledIn = (fs: FieldDef[]) => fs.filter((f) => vals[f.key] !== undefined && vals[f.key] !== null && vals[f.key] !== "" && !(Array.isArray(vals[f.key]) && !vals[f.key].length) && vals[f.key] !== false).length;
 
   const missing = fields.filter((f) => f.required && (vals[f.key] === undefined || vals[f.key] === null || vals[f.key] === ""));
-  const needProject = ent.project && !projectId;
+  const needProject = !!ent.projectRequired && !projectId;
   const hasBadMoney = Object.values(badMoney).some(Boolean);
 
   const save = async (reason?: string) => {
@@ -142,6 +137,7 @@ export function RecordForm() {
         if (locks[f.key]) continue;
         if (JSON.stringify(vals[f.key] ?? null) !== JSON.stringify(existing[f.key] ?? null)) patch[f.key] = vals[f.key] ?? null;
       }
+      if (ent.project && !existing.projectId && projectId) patch.projectId = projectId;
       if (!Object.keys(patch).length) return closeForm();
       const guarded = fields.filter((f) => f.guarded && patch[f.key] !== undefined && existing[f.key]);
       if (guarded.length && !reason) return setAskReason(guarded.map((f) => f.label));
@@ -157,14 +153,10 @@ export function RecordForm() {
     } else {
       const data: Record<string, any> = {};
       for (const f of fields) if (vals[f.key] !== undefined && vals[f.key] !== null && vals[f.key] !== "") data[f.key] = vals[f.key];
-      for (const k of ["meetingId", "clientId"]) if (form.initial?.[k] && data[k] === undefined) data[k] = form.initial[k];
-      if (ent.project) data.projectId = projectId;
-      const rows = withItems ? items.filter((i) => i.text.trim()) : undefined;
+      for (const k of ["eventId", "organizationId", "milestoneId"]) if (form.initial?.[k] && data[k] === undefined) data[k] = form.initial[k];
+      if (ent.project && projectId) data.projectId = projectId;
       setBusy(true);
-      const res = await run(
-        { type: "create", collection: form.collection, data, dedupeKey: form.initial?.dedupeKey, ...(rows?.length ? { items: rows } : {}) },
-        { quiet: form.quick },
-      );
+      const res = await run({ type: "create", collection: form.collection, data, dedupeKey: form.initial?.dedupeKey }, { quiet: form.quick });
       setBusy(false);
       if (res.ok) {
         const rec = res.records![0].record;
@@ -174,11 +166,7 @@ export function RecordForm() {
         closeForm();
         if (form.quick) {
           // در همین صفحه می‌مانیم؛ رکورد با یک کلیک از اعلان باز می‌شود
-          if (!res.duplicateOf) {
-            const made = (c: string) => (res.records || []).filter((r) => r.collection === c && r.record.id !== rec.id).length;
-            const extra = withItems && (made("tasks") || made("decisions")) ? ` با ${faDigits(made("tasks"))} کار و ${faDigits(made("decisions"))} تصمیم پیشنهادی` : "";
-            toast("ok", `${ent.single} ${rec.id}${extra} ثبت شد`, { label: "باز کردن", onClick: () => openRecord(collection, rec.id) });
-          }
+          if (!res.duplicateOf) toast("ok", `${ent.single} ${rec.id} ثبت شد`, { label: "باز کردن", onClick: () => openRecord(collection, rec.id) });
         } else if (!form.onSaved && form.collection !== "projects") openRecord(form.collection, rec.id);
       }
     }
@@ -287,25 +275,18 @@ export function RecordForm() {
           {ent.project && (
             <div className="field full">
               <label htmlFor="f-project">
-                پروژه <span className="req">*</span>
+                پروژه {ent.projectRequired && <span className="req">*</span>}
               </label>
-              <select id="f-project" value={projectId} disabled={!!existing || !!form.projectId} onChange={(e) => setProjectId(e.target.value)}>
-                <option value="">— انتخاب پروژه —</option>
+              <select id="f-project" value={projectId} disabled={(!!existing && (!!existing.projectId || !!ent.finance)) || !!form.projectId} onChange={(e) => setProjectId(e.target.value)}>
+                <option value="">{ent.projectRequired ? "— انتخاب پروژه —" : "سطح شرکت (بدون پروژه)"}</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.id} — {p.title}
                   </option>
                 ))}
               </select>
-              {!projects.length && <div className="field-hint">ابتدا یک پروژه بسازید.</div>}
+              {ent.projectRequired && !projects.length && <div className="field-hint">ابتدا یک پروژه بسازید.</div>}
             </div>
-          )}
-          {derived.size > 0 && (
-            <p className="muted small">
-              {derived.has("nextAction") ? "اقدام بعدی از نزدیک‌ترین کار باز پروژه خوانده می‌شود. " : ""}
-              {derived.has("nextOutput") ? "خروجی بعد از نزدیک‌ترین خروجی پذیرفته‌نشده خوانده می‌شود. " : ""}
-              «منتظر چه کسی» از کارهای طرف مشتری و خروجی‌های منتظر پذیرش خوانده می‌شود.
-            </p>
           )}
           {sections.map((s) =>
             s.collapsed ? (
@@ -334,13 +315,6 @@ export function RecordForm() {
                 همه فیلدها ({faDigits(hiddenCount)} فیلد دیگر)
               </Button>
             </div>
-          )}
-          {withItems && (
-            <fieldset className="form-section quick-items">
-              <legend>اقدام‌ها و تصمیم‌های این جلسه</legend>
-              <p className="muted small">هر اقدام یک «کار» و هر تصمیم یک «تصمیم پیشنهادی» می‌سازد، در همین ذخیره. Enter ردیف بعدی را باز می‌کند.</p>
-              <MeetingItemsEditor items={items} onChange={setItems} />
-            </fieldset>
           )}
           <button type="submit" hidden />
         </form>

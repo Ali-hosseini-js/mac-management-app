@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search, Download, ArrowUpDown } from "lucide-react";
 import { ENTITIES, stageLabel, type CollectionKey } from "@/lib/schema";
-import { isOverdue, nextAction } from "@/lib/calc";
+import { isOverdue } from "@/lib/calc";
 import { fmtDate, fmtMoney, type Currency } from "@/lib/format";
 import type { Rec } from "@/lib/types";
 import { useStore } from "./store";
@@ -46,7 +46,7 @@ export function EntityList({
   hideNew?: boolean;
   initial?: Record<string, any>;
 }) {
-  const { recs, openRecord, openForm, settings, get, db } = useStore();
+  const { recs, openRecord, openForm, settings, get } = useStore();
   const router = useRouter();
   const ent = ENTITIES[collection];
   const [q, setQ] = useState("");
@@ -64,7 +64,7 @@ export function EntityList({
     let list = all.filter((r) => (archived ? r.archived : !r.archived));
     if (projectId) list = list.filter((r) => r.projectId === projectId);
     if (filter) list = list.filter(filter);
-    if (proj) list = list.filter((r) => r.projectId === proj);
+    if (proj) list = list.filter((r) => (proj === "__company" ? !r.projectId : r.projectId === proj));
     if (status && ent.statusField) list = list.filter((r) => (r[ent.statusField!] || "") === status);
     if (owner && ownerKey) list = list.filter((r) => (r[ownerKey] || "") === owner);
     if (q.trim()) {
@@ -90,7 +90,7 @@ export function EntityList({
   const statusField = ent.statusField ? ent.fields.find((f) => f.key === ent.statusField) : undefined;
   const owners = ownerKey ? [...new Set(all.map((r) => r[ownerKey]).filter(Boolean))] : [];
 
-  const open = (r: Rec) => (collection === "projects" ? router.push(`/projects/${r.id}`) : openRecord(collection, r.id));
+  const open = (r: Rec) => (collection === "projects" ? router.push(`/portfolio/${r.id}`) : openRecord(collection, r.id));
 
   const exportCsv = () => {
     const fields = ent.fields;
@@ -99,13 +99,12 @@ export function EntityList({
       r.id,
       ...(ent.project ? [r.projectId || ""] : []),
       ...fields.map((f) => {
-        if (collection === "projects" && f.key === "nextAction" && db) return nextAction(db, r).text || "";
         const v = r[f.key];
         if (v === undefined || v === null || v === "") return "";
         if (f.type === "date") return fmtDate(v);
         if (f.type === "money") return fmtMoney(v, (r.currency as Currency) || "IRR", settings?.irrUnit, true);
         if (f.type === "ref") return `${v} ${recTitle(f.ref!, get(f.ref!, v))}`;
-        if (f.key === "stage") return stageLabel(v);
+        if (f.key === "stage") return stageLabel(r, settings?.lifecycles || {});
         if (Array.isArray(v)) return v.join("، ");
         return String(v);
       }),
@@ -124,6 +123,7 @@ export function EntityList({
         {!projectId && ent.project && (
           <select value={proj} onChange={(e) => setProj(e.target.value)} aria-label="فیلتر پروژه">
             <option value="">همه پروژه‌ها</option>
+            <option value="__company">فقط سطح شرکت</option>
             {recs("projects").map((p) => (
               <option key={p.id} value={p.id}>
                 {p.id} — {p.title}
@@ -136,7 +136,7 @@ export function EntityList({
             <option value="">همه {statusField.label === "وضعیت" ? "وضعیت‌ها" : statusField.label}</option>
             {statusField.options.map((o) => (
               <option key={o} value={o}>
-                {collection === "projects" && statusField.key === "stage" ? stageLabel(o) : o}
+                {o}
               </option>
             ))}
           </select>
@@ -198,9 +198,7 @@ export function EntityList({
                   >
                     <td className="mono">{r.id}</td>
                     {ent.project && !projectId && (
-                      <td onClick={(e) => e.stopPropagation()}>
-                        <RecLink collection="projects" id={r.projectId} short />
-                      </td>
+                      <td onClick={(e) => e.stopPropagation()}>{r.projectId ? <RecLink collection="projects" id={r.projectId} short /> : <span className="muted small">شرکت</span>}</td>
                     )}
                     {cols.map((c) => (
                       <td key={c.key} className={c.type === "textarea" ? "clip" : ""}>
