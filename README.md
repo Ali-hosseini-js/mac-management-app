@@ -2,7 +2,7 @@
 
 برنامه فارسی و راست‌به‌چپ، تک‌کاربره و محلی برای مدیرعامل: یک بار ورود، بازبینی پیشنهادها، وضعیت قابل اعتماد کل شرکت، برنامه روزانه و گزارش. اجرا روی همین مک (برنامه مک با Electron یا مرورگر روی localhost).
 
-- راهنمای مدیرعامل: [docs/CEO-GUIDE-FA.md](docs/CEO-GUIDE-FA.md)
+- راهنمای مدیرعامل: [docs/CEO-GUIDE-FA.md](docs/CEO-GUIDE-FA.md) · قابلیت‌ها و فیلدها: [docs/MANAGER-GUIDE.md](docs/MANAGER-GUIDE.md)
 - نصب برای کاربر: [INSTALL-FA.md](INSTALL-FA.md)
 - یادداشت انتشار: [docs/RELEASE-NOTES-2.0.md](docs/RELEASE-NOTES-2.0.md) · نتایج آزمون: [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md)
 - مدل داده: [docs/DATA-MODEL.md](docs/DATA-MODEL.md) · نگاشت مهاجرت: [docs/MIGRATION-MAPPING.md](docs/MIGRATION-MAPPING.md) · منو و فرم‌ها قبل/بعد: [docs/NAVIGATION-AND-FORMS.md](docs/NAVIGATION-AND-FORMS.md) · یکپارچگی‌ها: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)
